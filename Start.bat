@@ -5,7 +5,7 @@ cd /d "%~dp0" || exit /b 1
 set "PYTHONHOME="
 set "PYTHONPATH="
 set "PY=.venv\Scripts\python.exe"
-if not exist "app.py" goto missing
+for %%F in (app.py qa_backup.py web\index.html web\demo.html web\picker.js web\record.js) do if not exist "%%F" goto missing
 if not exist "requirements.txt" goto missing
 if exist "%PY%" goto check
 
@@ -39,12 +39,12 @@ if errorlevel 1 goto broken
 
 :run
 echo Đang mở QA Studio tại http://127.0.0.1:8765
-"%PY%" app.py
+"%PY%" -B app.py
 if errorlevel 1 goto appfailed
 exit /b 0
 
 :missing
-echo Thiếu app.py hoặc requirements.txt. Hãy tải đầy đủ dự án.
+echo Thiếu mã nguồn, thư mục web hoặc requirements.txt. Hãy tải đầy đủ dự án.
 goto error
 :nopython
 echo Cần cài Python 3.11 trở lên cho Windows và bật Add Python to PATH.

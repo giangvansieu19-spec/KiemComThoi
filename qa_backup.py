@@ -1,0 +1,205 @@
+"""Portable QA Studio archives. Never extract user-supplied paths."""
+import hashlib
+import io
+import json
+import re
+import secrets
+import time
+import uuid
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+LIMIT = 256 * 1024 * 1024
+KINDS = {'projects','env','accounts','cases','sources','docs','runs','bugs','settings','audit'}
+KEY = re.compile('[0-9a-f]{32}|default')
+MANIFEST = 'qa-studio.json'
+
+
+def require(ok, message='Cấu trúc bản sao lưu không hợp lệ.'):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False).encode()
+
+
+def snapshot(con):
+    result=[]
+    for key,kind,raw in con.execute('SELECT id,k,v FROM items ORDER BY rowid'):
+        value=json.loads(raw)
+        if kind=='accounts':
+            value.pop('secret',None)
+        result.append([key,kind,value])
+    return result
+
+
+def validate_records(records, check_steps, check_url, check_sso):
+    require(isinstance(records,list))
+    ids=set()
+    refs=set()
+    projects={'default'}
+    archived=set()
+    for key,kind,v in records:
+        require(kind in KINDS and key not in ids)
+        ids.add(key)
+        if kind=='settings':
+            require(key in ('defaultRemoved','retention','timeouts'))
+            if key=='defaultRemoved':
+                require(v is True)
+                projects.discard('default')
+                continue
+            if key=='retention':
+                require(type(v['auto']) is bool and 1<=v['photos']<=v['days']<=90)
+            else:
+                require(all(type(v[k]) is int and 1<=v[k]<=300 for k in ('element','load','url')))
+        else:
+            require(KEY.fullmatch(key) and (key!='default' or kind=='projects'))
+        require(isinstance(v,dict) and v.get('id')==key)
+        if kind in ('settings','audit'):
+            continue
+        require(isinstance(v['name'],str))
+        for field in ('project','case','accountId','sourceId','envId','run'):
+            if v.get(field): require(KEY.fullmatch(v[field]))
+        if kind=='projects':
+            projects.add(key)
+            if v.get('archived'): archived.add(key)
+        elif kind=='accounts':
+            require('secret' not in v and KEY.fullmatch(v['env']))
+            require(all(isinstance(v[k],str) for k in ('user','role','rights')))
+        elif kind=='env':
+            check_url(v['url'])
+            if v.get('sso'): check_sso(v['sso'])
+        elif kind in ('cases','runs'):
+            check_steps(v['steps'])
+            if kind=='runs':
+                require(v['status'] in ('Đạt','Lỗi') and isinstance(v['date'],str))
+                require(type(v['seconds']) in (int,float) and isinstance(v['error'],str))
+                for metric in v.get('metrics',[]):
+                    require(isinstance(metric,dict))
+                    for field in ('ms','timeout'):
+                        require(metric.get(field) is None or type(metric[field]) in (int,float))
+                if v.get('shot'):
+                    require(re.fullmatch(r'[0-9a-f]{32}\.png',v['shot']))
+                    refs.add(v['shot'])
+        elif kind in ('sources','docs'):
+            ext=r'xlsx' if kind=='sources' else r'(?:docx?|pdf)'
+            require(re.fullmatch(r'[0-9a-f]{32}\.'+ext,v['file']))
+            refs.add(v['file'])
+    require(projects-archived,'Cần ít nhất một dự án hoạt động.')
+    for _,kind,v in records:
+        if kind in ('cases','runs','bugs'):
+            require(v.get('project','default') in projects)
+    return refs
+
+
+def build(con,folder,checks):
+    records=snapshot(con)
+    refs=validate_records(records,*checks)
+    files={}
+    out=io.BytesIO()
+    total=0
+    with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(refs):
+            path=folder/name
+            require(not path.is_symlink())
+            if not path.exists():
+                files[name]=None
+                continue
+            total+=path.stat().st_size
+            require(total<=LIMIT,'Dữ liệu vượt 256 MB.')
+            data=path.read_bytes()
+            files[name]=digest(data)
+            z.writestr('files/'+name,data)
+        body=dict(format='qa-studio-1',date=time.strftime('%Y-%m-%d %H:%M:%S'),
+                  records=records,files=files)
+        manifest=encode(body)
+        require(total+len(manifest)<=LIMIT and len(files)<10000,'Bản sao vượt giới hạn.')
+        z.writestr(MANIFEST,manifest)
+    require(out.tell()<=LIMIT,'ZIP vượt 256 MB.')
+    return out.getvalue()
+
+
+def unpack(raw,checks):
+    require(0<len(raw)<=LIMIT,'Tệp trống hoặc vượt 256 MB.')
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names=z.namelist()
+        require(MANIFEST in names,'Cần ZIP toàn bộ xuất từ Cài đặt chung của QA Studio.')
+        require(len(names)<=10000 and len(names)==len(set(names)))
+        require(sum(i.file_size for i in z.infolist())<=LIMIT,'Dữ liệu giải nén vượt 256 MB.')
+        body=json.loads(z.read(MANIFEST))
+        require(body['format']=='qa-studio-1' and isinstance(body['date'],str))
+        refs=validate_records(body['records'],*checks)
+        require(set(body['files'])==refs)
+        available={name for name in refs if body['files'][name] is not None}
+        require(set(names)=={MANIFEST}|{'files/'+n for n in available})
+        for name in available:
+            require(digest(z.read('files/'+name))==body['files'][name],
+                    'Tệp đính kèm không khớp bản sao lưu.')
+    return body
+
+
+def summary(body):
+    counts=Counter(k for _,k,_ in body['records'])
+    if not any(i in ('default','defaultRemoved') for i,_,_ in body['records']):
+        counts['projects']+=1
+    missing=list(body['files'].values()).count(None)
+    return dict(counts=counts,date=body['date'],missing=missing,files=len(body['files'])-missing)
+
+
+class Transfer:
+    def __init__(self):
+        self.pending=None
+
+    def preview(self,raw,checks):
+        self.pending=None
+        info=summary(unpack(raw,checks))
+        token=secrets.token_hex(24)
+        self.pending=(token,digest(raw),time.monotonic()+600)
+        return dict(**info,token=token)
+
+    def restore(self,raw,token,con,folder,checks):
+        require(self.pending and self.pending[:2]==(token,digest(raw))
+                and self.pending[2]>=time.monotonic(),'Hãy kiểm tra lại tệp trước khi khôi phục.')
+        self.pending=None
+        body=unpack(raw,checks)
+        created=[]
+        try:
+            with con:
+                con.execute('BEGIN IMMEDIATE')
+                previous=build(con,folder,checks)
+                old=unpack(previous,checks)
+                name='QA_before_restore_'+time.strftime('%Y%m%d_%H%M%S_')+uuid.uuid4().hex[:8]+'.zip'
+                with (folder/name).open('xb') as f:
+                    f.write(previous)
+                require(digest((folder/name).read_bytes())==digest(previous),'Không xác minh được bản sao tự động.')
+                mapping={}
+                with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                    for filename,checksum in body['files'].items():
+                        path=folder/(uuid.uuid4().hex+Path(filename).suffix)
+                        mapping[filename]=path.name
+                        if checksum is None: continue
+                        with path.open('xb') as f:
+                            created.append(path)
+                            f.write(z.read('files/'+filename))
+                        require(digest(path.read_bytes())==checksum)
+                con.execute('DELETE FROM items')
+                for key,kind,v in body['records']:
+                    if kind in ('docs','sources'): v['file']=mapping[v['file']]
+                    if kind=='runs' and v.get('shot'): v['shot']=mapping[v['shot']]
+                    if kind=='accounts': v['secret']=''
+                    con.execute('INSERT INTO items(id,k,v) VALUES(?,?,?)',(key,kind,encode(v).decode()))
+        except Exception:
+            for path in created:
+                path.unlink(missing_ok=True)
+            raise
+        failed=0
+        for filename in old['files']:
+            try: (folder/filename).unlink(missing_ok=True)
+            except OSError: failed+=1
+        return dict(backup=name,failed=failed)

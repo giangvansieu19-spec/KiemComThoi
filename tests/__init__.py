@@ -1,0 +1,1 @@
+"""QA Studio automated tests."""

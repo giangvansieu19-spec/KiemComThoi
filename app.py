@@ -5,9 +5,11 @@ from urllib.parse import urljoin, urlsplit, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 import openpyxl, requests
+import qa_backup
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parent
+WEB=ROOT/'web'
 DATA=ROOT/'data'
 DATA.mkdir(exist_ok=True)
 HOST='127.0.0.1:8765'
@@ -62,9 +64,11 @@ def move_case(key,pid,destination):
 
 def run_summaries():
     with closing(db()) as con:
-        return [json.loads(r[0]) for r in con.execute(
-            """SELECT json_remove(v,'$.steps','$.metrics','$.error')
-               FROM items WHERE k='runs' ORDER BY rowid DESC""")]
+        return [dict(json.loads(row),changed=bool(changed)) for row,changed in con.execute(
+            """SELECT json_remove(r.v,'$.steps','$.metrics','$.error'),
+                      json_extract(r.v,'$.steps') != json_extract(c.v,'$.steps')
+               FROM items r LEFT JOIN items c ON c.k='cases' AND c.id=json_extract(r.v,'$.case')
+               WHERE r.k='runs' ORDER BY r.rowid DESC""")]
 def put(k,v):
     v.setdefault('id',uid())
     with closing(db()) as con,con:
@@ -191,6 +195,7 @@ def run_case(browser,case,config,playback=(0,0)):
     try:
         page.goto(env['url'],wait_until='domcontentloaded')
         for n,step in enumerate(case['steps'],1):
+            job.update(step=n,stepCount=len(case['steps']))
             a,q,v=step[:3]
             if delay:
                 job['message']=f"{case['name']} · Sắp chạy bước {n} · {a}"
@@ -277,7 +282,7 @@ def run_case(browser,case,config,playback=(0,0)):
 def inspect_page(page,env,data):
     page.set_default_timeout(wait_settings()['load']*1000)
     picking=data['op']=='pick'
-    if picking: page.add_init_script(path=ROOT/'picker.js')
+    if picking: page.add_init_script(path=WEB/'picker.js')
     page.goto(env['url'],wait_until='domcontentloaded')
     if not picking:
         loc=target(page,data['query'])
@@ -327,15 +332,17 @@ def worker(data):
                     if src['frame']==page.main_frame and origin(page.url)==origin(env['url']) and len(job['steps'])<200:
                         job['steps'].append(validate([s])[0])
                 page.expose_binding('qaCapture',capture)
-                page.add_init_script(path=ROOT/'record.js')
+                page.add_init_script(path=WEB/'record.js')
                 page.goto(env['url'],wait_until='domcontentloaded')
                 job['message']='Đang ghi thao tác trên Chrome'
                 while not stop.is_set() and not page.is_closed(): page.wait_for_timeout(200)
             else:
-                for i in data['ids']:
+                for number,i in enumerate(data['ids'],1):
                     if stop.is_set(): break
                     case=get('cases',i)
+                    job.update(current=number,step=0,stepCount=0,message='Đang mở trang')
                     if case: run_case(browser,case,config,playback_options(data))
+                    job['completed']=number
             browser.close()
         job['message']='Đã dừng' if stop.is_set() else 'Hoàn tất'
     except Exception as e: job['message']=str(e)[:500]
@@ -487,6 +494,8 @@ def check_run(d,pid):
     source=get('sources',d.get('source'))
     if d.get('account') and account.get('env')!=key:
         raise ValueError('Tài khoản không thuộc môi trường đã chọn.')
+    if account and not account.get('secret'):
+        raise ValueError('Vào Tài khoản → Sửa và nhập lại mật khẩu sau khi khôi phục.')
     if d.get('source') and source.get('envId')!=key:
         raise ValueError('Nguồn dữ liệu không thuộc môi trường đã chọn.')
     if not d.get('ids'): raise ValueError('Chọn kịch bản trước khi chạy.')
@@ -530,7 +539,7 @@ def api(d):
         for kind in ('cases','runs','bugs'):
             state[kind]=[r for r in state[kind] if owner(r)==pid]
         state.update(projects=projects(),archived=[p for p in projects(True) if p.get('archived')],project=pid)
-        for a in state['accounts']: a.pop('secret',None)
+        for a in state['accounts']: a['needsPassword']=not bool(a.pop('secret',None))
         return dict(**state,timeouts=wait_settings(),policy=retention(),job=progress(),ai=bool(os.getenv('OPENAI_API_KEY')))
     if op=='inspectStatus':
         if d['token']!=job.get('token'): raise ValueError('Phiên chọn đã kết thúc')
@@ -573,7 +582,8 @@ def api(d):
                 job['recordProject']=pid
                 job['recordEnv']=d['env']
             stop.clear()
-            job.update(busy=True,message='Đang mở Chrome…',mode=op,result=None,token=uid())
+            job.update(busy=True,message='Đang mở Chrome…',mode=op,result=None,token=uid(),
+                       current=0,total=len(d['ids']) if op=='run' else 0,completed=0,step=0,stepCount=0)
             if op=='record': job['steps']=[]
             threading.Thread(target=worker,args=(d,),daemon=True).start()
             return {'token':job['token']}
@@ -627,7 +637,7 @@ def api(d):
                 raise ValueError('Hãy xác nhận địa chỉ đăng nhập SSO trước khi lưu.')
         elif k=='accounts':
             if not get('env',d['env']): raise ValueError('Thiếu môi trường')
-            if not d['password'] and old.get('env')!=d['env']: raise ValueError('Nhập mật khẩu')
+            if not d['password'] and (old.get('env')!=d['env'] or not old.get('secret')): raise ValueError('Nhập mật khẩu')
             v.update(user=d['user'],role=d['role'],rights=d['rights'],env=d['env'],secret=secret(d['password']) if d['password'] else old['secret'])
         elif k=='bugs':
             if d['run']: scoped('runs',d['run'],pid)
@@ -635,6 +645,20 @@ def api(d):
         else: raise ValueError('Sai nhóm')
         put(k,v)
         return {'id':v['id']}
+
+transfer=qa_backup.Transfer()
+def backup_request(action,raw=b'',token=''):
+    checks=(validate,origin,trusted_sso)
+    with lock:
+        if job['busy']: raise ValueError('Hãy đợi công cụ chạy xong trước khi sao lưu hoặc khôi phục.')
+        with closing(db()) as con:
+            if action=='export': return qa_backup.build(con,DATA,checks)
+            if action=='preview': return transfer.preview(raw,checks)
+            if action!='restore': raise ValueError('Thao tác không hợp lệ.')
+            result=transfer.restore(raw,token,con,DATA,checks)
+            job.clear()
+            job.update(busy=False,steps=[],message='')
+            return result
 
 class Handler(BaseHTTPRequestHandler):
     def send(self,b,mime='application/json',download=''):
@@ -648,7 +672,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
     def do_GET(self):
         if self.headers.get('Host')!=HOST: return self.send_error(403)
-        if self.path in ('/','/demo'): return self.send((ROOT/('index.html' if self.path=='/' else 'demo.html')).read_bytes(),'text/html;charset=utf-8')
+        if self.path in ('/','/demo'): return self.send((WEB/('index.html' if self.path=='/' else 'demo.html')).read_bytes(),'text/html;charset=utf-8')
         name=self.path[1:]
         filename,_,query=name.partition('?')
         if filename in ('cases.xlsx','runs.xlsx'):
@@ -660,11 +684,20 @@ class Handler(BaseHTTPRequestHandler):
         if name and name in [v['shot'] for v in run_summaries()]: return self.send((DATA/name).read_bytes(),'image/png')
         self.send_error(404)
     def do_POST(self):
-        if self.headers.get('Origin')!=URL or self.headers.get('Host')!=HOST or self.path!='/api': return self.send_error(403)
+        if self.headers.get('Origin')!=URL or self.headers.get('Host')!=HOST: return self.send_error(403)
         try:
             size=int(self.headers['Content-Length'])
-            if size>30000000: raise ValueError('Tệp quá lớn')
-            res=api(json.loads(self.rfile.read(size)))
+            if self.path in ('/backup/export','/backup/preview','/backup/restore'):
+                if not 0<=size<=qa_backup.LIMIT: raise ValueError('Tệp vượt 256 MB.')
+                res=backup_request(self.path.split('/')[-1],self.rfile.read(size),self.headers.get('X-Preview',''))
+                if isinstance(res,bytes):
+                    return self.send(res,'application/zip',time.strftime('QA_Backup_%Y%m%d_%H%M%S.zip'))
+            elif self.path=='/api':
+                if not 0<size<=30000000: raise ValueError('Tệp quá lớn')
+                res=api(json.loads(self.rfile.read(size)))
+            else: return self.send_error(404)
+        except (zipfile.BadZipFile,KeyError,TypeError,AttributeError,json.JSONDecodeError):
+            res={'error':'Tệp hoặc dữ liệu không hợp lệ. Kiểm tra lại bản sao QA Studio.'}
         except Exception as e: res={'error':str(e)}
         self.send(dump(res).encode())
 if __name__=='__main__':

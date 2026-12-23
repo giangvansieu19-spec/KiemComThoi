@@ -23,7 +23,8 @@ def test():
             page.goto(app.URL)
             def click(s): page.get_by_role('button',name=s,exact=True).first.click(timeout=6000)
             click('Thực thi')
-            click('Chạy tất cả')
+            page.locator('#runGroup').select_option('all')
+            click('▶ Chạy')
             page.wait_for_function("S.runs.length===2&&!S.job.busy",timeout=50000)
             print([(r['status'],r['error'][:100]) for r in app.rows('runs')])
             assert {r['status'] for r in app.rows('runs')}=={'Đạt','Lỗi'}
@@ -50,7 +51,13 @@ def test():
             assert (app.DATA/app.rows('runs')[0]['shot']).exists()
             assert len(app.rows('cases'))==2
             click('Kịch bản kiểm thử')
+            page.locator('#caseSearch').fill('Sai')
+            assert page.get_by_role('button',name='Sửa',exact=True).count()==1
             click('Sửa')
+            page.locator('.step .more').first.select_option('copy')
+            assert page.locator('.step').count()==4
+            page.locator('.step .more').first.select_option('delete')
+            assert page.locator('.step').count()==3
             page.locator('.step input').first.fill("//button")
             click('Kiểm tra')
             page.locator('#match0').get_by_text('1 đối tượng đang hiển thị').wait_for(timeout=12000)
@@ -59,7 +66,7 @@ def test():
             page.goto(app.URL+'/demo')
             steps=[]
             page.expose_function('qaCapture',lambda s:steps.append(s))
-            page.evaluate((app.ROOT/'record.js').read_text(encoding='utf8'))
+            page.evaluate((app.WEB/'record.js').read_text(encoding='utf8'))
             page.locator('input').fill('An')
             click('Tạo đơn')
             page.wait_for_timeout(300)

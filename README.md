@@ -4,10 +4,19 @@ Cài Python 3.11 trở lên và Google Chrome trên Windows. Tải đầy đủ 
 
 Giữ cửa sổ lệnh mở trong lúc làm việc. Nếu trình duyệt không tự mở, vào http://127.0.0.1:8765. Nhấn Ctrl+C để dừng. Nếu môi trường Python bị lỗi sau khi đổi máy hoặc nâng cấp Python, đổi tên `.venv` thành `.venv-old` rồi mở lại `Start.bat`. Giữ nguyên thư mục `data`.
 
+## Chuyển dữ liệu sang máy khác
+
+1. Trên máy cũ, dừng chạy kiểm thử và mở **Cài đặt chung → Xuất bản sao ZIP**. Tìm tệp QA_Backup trong mục Tải xuống. Chuyển tệp qua kênh được phép.
+2. Trên máy mới, mở cùng phiên bản QA Studio, vào **Cài đặt chung**, chọn ZIP và bấm **Kiểm tra dữ liệu**. Kiểm tra ngày, số lượng bản ghi và tệp thiếu. Nếu thiếu tệp, kiểm tra lại máy nguồn trước khi tiếp tục.
+3. Chỉ xác nhận **Khôi phục toàn bộ** nếu muốn thay thế tất cả dự án, kể cả dự án lưu trữ. Ứng dụng tạo ZIP dự phòng trong data/QA_before_restore_*.zip trước khi thay thế. Nếu cần quay lại, chọn ZIP dự phòng và thực hiện các bước trên.
+4. Kiểm tra địa chỉ môi trường, SSO và chính sách tự dọn lịch sử. Vào **Tài khoản → Sửa** để nhập lại mật khẩu. Cấu hình OPENAI_API_KEY riêng trên máy mới nếu dùng AI.
+
+Bản sao gồm các bản ghi SQLite, tài liệu, nguồn Excel và ảnh còn liên kết. Không kèm mật khẩu đã lưu trong Tài khoản, khóa API từ biến môi trường, tệp rời hoặc các bản sao cũ. ZIP không mã hóa. Nội dung kịch bản, ảnh và tài liệu có thể chứa thông tin nhạy cảm. Chỉ dùng ZIP tin cậy, không đưa lên GitHub. Giới hạn 256 MB cho tệp nén và tổng dữ liệu giải nén. Bước kiểm tra có hiệu lực 10 phút. ZIP của chức năng xóa riêng một dự án không dùng được ở đây. Chưa hỗ trợ nhập bổ sung hay đồng bộ tự động.
+
 ## Thử trong 2 phút
 
-1. Vào Thực thi, chọn Thử nghiệm nội bộ rồi bấm Chạy cạnh Tạo đơn hàng mẫu. Xem Tổng quan và Lịch sử & báo cáo.
-2. Vào Ghi thao tác, bấm Bắt đầu ghi. Trong Chrome mới, nhập Lan rồi bấm Tạo đơn. Quay về ứng dụng, bấm Dừng, đợi ghi xong rồi bấm Dùng 2 bước.
+1. Vào Thực thi, chọn Thử nghiệm nội bộ rồi bấm Chạy riêng cạnh Tạo đơn hàng mẫu. Xem Tổng quan và Lịch sử & báo cáo.
+2. Vào Kịch bản kiểm thử → Ghi thao tác, bấm Bắt đầu ghi. Trong Chrome mới, nhập Lan rồi bấm Tạo đơn. Quay về ứng dụng, bấm Dừng, đợi ghi xong rồi bấm Dùng 2 bước.
 3. Đặt tên, thêm bước Thấy với đối tượng Đã tạo đơn cho Lan rồi lưu. Chạy lại. Nếu muốn thử luồng báo lỗi, đổi Lan trong bước Thấy thành tên khác. Mở Chi tiết của lần lỗi rồi chọn Tạo phiếu lỗi.
 4. Trước khi chạy hệ thống thật, tạo môi trường thử nghiệm riêng. Chỉ chạy kịch bản đã xem xét trên hệ thống được phép. Các thao tác có thể thay đổi dữ liệu. Mỗi ca mở phiên mới, nút Dừng khi chạy loạt có hiệu lực giữa các ca.
 
@@ -15,17 +24,21 @@ Giữ cửa sổ lệnh mở trong lúc làm việc. Nếu trình duyệt không
 
 Chọn Quản lý dự án để tạo, đổi tên, lưu trữ, khôi phục hoặc xóa dự án. Bộ chọn dự án ở đầu trang vẫn dùng được khi làm việc ở các màn hình khác.
 
-Chọn dự án ở đầu màn hình. Dữ liệu cũ thuộc Dự án mặc định. Bạn có thể đổi tên dự án này, tạo thêm dự án rồi quay lại Kịch bản kiểm thử → Chuyển để phân loại kịch bản cũ cùng lịch sử và phiếu lỗi liên kết. Kịch bản tạo mới và nhập Excel thuộc dự án đang chọn. Chạy tất cả, lịch sử, phiếu lỗi và xuất Excel chỉ áp dụng cho dự án đó.
+Chọn dự án ở đầu màn hình. Dữ liệu cũ thuộc Dự án mặc định. Bạn có thể đổi tên dự án này, tạo thêm dự án rồi quay lại Kịch bản kiểm thử → ⋮ → Chuyển dự án để phân loại kịch bản cũ cùng lịch sử và phiếu lỗi liên kết. Kịch bản tạo mới và nhập Excel thuộc dự án đang chọn. Chạy theo nhóm, lịch sử, phiếu lỗi và xuất Excel chỉ áp dụng cho dự án đó.
 
 Tổng quan tính mỗi kịch bản hiện có một lần theo kết quả gần nhất còn lưu trên các môi trường. Tỷ lệ đạt bằng số kịch bản đạt chia cho số kịch bản có kết quả. Chưa chạy gồm cả kịch bản đã bị xóa hết lịch sử. Biểu đồ 7 ngày tính mọi lượt chạy, kể cả chạy lại.
 
 ## Tách Site Staging và Site Prod
 
+Thanh đầu trang dùng chung bộ chọn dự án và môi trường. Chọn môi trường cụ thể trước khi chạy hoặc ghi. Khi đang xem tất cả môi trường, hãy kiểm tra lại môi trường thực thi trước khi chạy. Cảnh báo Production yêu cầu xác nhận kể cả khi chạy lại.
+
+Trong Kịch bản kiểm thử, tìm theo tên rồi chọn Sửa. Dùng ◎ để chọn đối tượng trên trang, ⌕ để kiểm tra định vị và ⋮ để chèn, nhân bản hoặc xóa bước. Khi đóng trình soạn với nội dung chưa lưu, ứng dụng sẽ hỏi xác nhận. Kịch bản có các bước khác với lần chạy gần nhất sẽ hiện Đã sửa · Cần chạy lại. Các lượt cũ vẫn nằm trong lịch sử, nhưng chưa được tính là kết quả của phiên bản mới.
+
 Mỗi kịch bản thuộc một dự án và một môi trường. Tài khoản và nguồn dữ liệu gắn với một môi trường, dùng chung giữa các dự án sử dụng chính môi trường đó. Tài liệu và chính sách tự dọn lịch sử vẫn dùng chung.
 
 1. Trong Kịch bản kiểm thử, chọn Chưa gán → Sửa → chọn môi trường → Lưu. Làm tương tự tại Nguồn dữ liệu bằng nút Gán môi trường. Các bản ghi cũ chưa gán không chạy được.
-2. Muốn giữ bản Staging, chọn Nhân bản rồi chọn Prod và xem lại bản sao. Mặc định giữ biến tài khoản, định vị, thao tác và Timeout. Giá trị nhập, lựa chọn, kết quả so sánh và chữ hiển thị cần kiểm tra được để trống. Kiểm tra lại cả URL, XPath, khóa Excel và dữ liệu trước khi lưu. Khi nhập Excel phải chọn một môi trường cho toàn bộ tệp.
-3. Mở Môi trường → Sửa và bật Production cho hệ thống thật. Tên có từ riêng Pro, Prod hoặc Production luôn yêu cầu xác nhận. Chọn môi trường trong Thực thi để lọc kịch bản, tài khoản, nguồn, kết quả gần nhất và lịch sử. Đổi môi trường xóa lựa chọn tạm thời. Chạy tất cả chỉ áp dụng cho danh sách này.
+2. Muốn giữ bản Staging, chọn ⋮ → Nhân bản rồi chọn Prod và xem lại bản sao. Mặc định giữ biến tài khoản, định vị, thao tác và Timeout. Giá trị nhập, lựa chọn, kết quả so sánh và chữ hiển thị cần kiểm tra được để trống. Kiểm tra lại cả URL, XPath, khóa Excel và dữ liệu trước khi lưu. Khi nhập Excel phải chọn một môi trường cho toàn bộ tệp.
+3. Mở Môi trường → Sửa và bật Production cho hệ thống thật. Tên có từ riêng Pro, Prod hoặc Production luôn yêu cầu xác nhận. Chọn môi trường trong Thực thi để lọc kịch bản, tài khoản, nguồn, kết quả gần nhất và lịch sử. Đổi môi trường xóa lựa chọn tạm thời. Chọn Đã chọn hoặc Tất cả đang hiển thị rồi bấm Chạy. Tìm kiếm thu hẹp danh sách và bỏ chọn kịch bản bị ẩn.
 4. Tổng quan và Lịch sử & báo cáo cho phép chọn tất cả hoặc một môi trường. Lịch sử giữ môi trường gốc kể cả khi gán lại kịch bản. Bản ghi cũ thiếu mã môi trường có thể xem ở Chưa gán.
 
 ## Lưu trữ và xóa dự án
@@ -42,13 +55,13 @@ Nếu trang đăng nhập chuyển sang máy chủ khác, công cụ sẽ chặn
 
 ## Quan sát từng bước
 
-Trong Thực thi → Tùy chọn, bật Xem chậm trước khi chạy. Mặc định Chrome nghỉ 2 giây trước mỗi bước và giữ trang cuối 15 giây sau mỗi kịch bản, kể cả khi lỗi. Có thể chọn từ 0,5 đến 10 giây trước mỗi bước và giữ trang tối đa 300 giây. Khi đang giữ trang, bấm Dừng ở QA Studio để kết thúc sớm và bỏ các kịch bản còn lại trong loạt.
+Trong Thực thi → Chế độ chạy, chọn Xem chậm trước khi chạy. Mặc định Chrome nghỉ 2 giây trước mỗi bước và giữ trang cuối 15 giây sau mỗi kịch bản, kể cả khi lỗi. Có thể chọn từ 0,5 đến 10 giây trước mỗi bước và giữ trang tối đa 300 giây. Khi đang giữ trang, bấm Dừng ở QA Studio để kết thúc sớm và bỏ các kịch bản còn lại trong loạt.
 
 Trình duyệt ghi nhớ tùy chọn này. Tắt Xem chậm để chạy bình thường hoặc chạy ẩn. Thời gian xem thêm không tính vào thời gian thực thi trong báo cáo. Xem chậm không thay đổi Timeout và không mô phỏng gõ từng ký tự.
 
 ## Chờ trang chậm
 
-Vào Cài đặt chung → Đổi thời gian chờ để đổi mặc định dùng chung cho mọi dự án. Mặc định đối tượng 30 giây, mở và tải trang 60 giây, chuyển trang 60 giây. Trong Soạn kịch bản, để trống Timeout (s) để dùng mặc định hoặc nhập số nguyên 1–300. Excel hỗ trợ cột thứ năm Timeout (giây), tệp mẫu cũ bốn cột vẫn dùng được.
+Vào Cài đặt chung → Thời gian chờ → Đổi thời gian chờ để đổi mặc định dùng chung cho mọi dự án. Mặc định đối tượng 30 giây, mở và tải trang 60 giây, chuyển trang 60 giây. Trong Soạn kịch bản, để trống Timeout (s) để dùng mặc định hoặc nhập số nguyên 1–300. Excel hỗ trợ cột thứ năm Timeout (giây), tệp mẫu cũ bốn cột vẫn dùng được.
 
 | Thao tác | Đối tượng | Giá trị | Khi nào tiếp tục |
 |---|---|---|---|
@@ -94,12 +107,26 @@ Trong Lịch sử & báo cáo, lọc theo trạng thái, ngày hoặc tuổi k�
 
 Xóa là vĩnh viễn và cập nhật số liệu Tổng quan. Hộp xác nhận cho phép lưu Excel của các dòng sắp xóa vào data và chọn giữ ảnh. Excel chỉ chứa tên tệp ảnh. Ảnh giữ lại sau khi xóa log và bản Excel phải được quản lý thủ công trong data. Xuất Excel lịch sử áp dụng theo dự án và môi trường, không giới hạn theo phân trang hay bộ lọc ngày.
 
-Trong Cài đặt chung → Thời gian lưu, tự động dọn mặc định tắt. Nếu bật, ứng dụng kiểm tra khi khởi động và mỗi giờ khi rảnh. Mặc định lưu kết quả 90 ngày và ảnh 30 ngày. Các lần dọn có bản ghi audit riêng trong SQLite. Ứng dụng chưa xác thực danh tính người xóa.
+Trong Cài đặt chung → Lưu lịch sử → Thời gian lưu, tự động dọn mặc định tắt. Nếu bật, ứng dụng kiểm tra khi khởi động và mỗi giờ khi rảnh. Mặc định lưu kết quả 90 ngày và ảnh 30 ngày. Các lần dọn có bản ghi audit riêng trong SQLite. Ứng dụng chưa xác thực danh tính người xóa.
 
 ## Lưu trữ
 
 Ứng dụng cá nhân trên máy tin cậy. Bảo vệ thư mục data gồm cơ sở dữ liệu, ảnh và tệp nhập. Mật khẩu tài khoản được mã hóa bằng Windows DPAPI theo người dùng Windows. Nội dung bước, báo cáo và ảnh có thể chứa dữ liệu rõ. Chỉ dùng dữ liệu thử. Sao lưu thư mục khi đã tắt ứng dụng. Không chia sẻ cổng ứng dụng qua mạng.
 
-Chạy `python test_flow.py` để kiểm tra với dữ liệu tạm và Chrome.
+## Cấu trúc thư mục
+
+- `Start.bat`, `app.py`, `qa_backup.py` và `requirements.txt` dùng để khởi động và vận hành ứng dụng.
+- `web/` chứa giao diện, trang mẫu và mã JavaScript phục vụ chọn đối tượng và ghi thao tác. Luôn giữ nguyên thư mục này khi chuyển máy.
+- `tests/` chứa các bài kiểm thử của công cụ. Kịch bản của Tester nằm trong cơ sở dữ liệu tại `data/`.
+- `backups/` chứa các bản sao mã nguồn cũ. Các bản này chỉ lưu một số tệp theo cấu trúc trước đây.
+- `dist/` chứa bộ cài ZIP được tạo tại máy. Tệp này không có dữ liệu cá nhân, tài khoản, bài kiểm thử hay môi trường Python.
+
+Từ thư mục gốc, chạy các lệnh sau để kiểm tra sau khi cài thư viện. Bài kiểm thử JavaScript cần Node.js. Lệnh cuối cần Chrome.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest tests.test_backup tests.test_history
+node tests/test_history.js
+.\.venv\Scripts\python.exe -B -m tests.test_flow
+```
 #   K i e m C o m T h o i  
  

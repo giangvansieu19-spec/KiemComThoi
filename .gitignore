@@ -1,1 +1,6 @@
 /.venv/
+/dist/
+/data/
+__pycache__/
+.env
+QA_Backup_*.zip

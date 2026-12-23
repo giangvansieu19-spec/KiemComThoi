@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const src=require('fs').readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]
+const src=require('fs').readFileSync(require('path').join(__dirname,'..','web','index.html'),'utf8').split('<script>')[1].split('</script>')[0]
 new Function(src)
 const renderSteps=new Function('document','steps',src.slice(src.indexOf('const $='),src.indexOf('const pages='))+
  src.slice(src.indexOf('const btn='),src.indexOf('const find='))+

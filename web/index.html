@@ -33,9 +33,38 @@ button:disabled{opacity:.5;cursor:default}
 .step input:disabled{background:#f4f6fa}
 @media(max-width:850px){.step{grid-template-columns:24px 1fr 1fr}.step label:nth-child(4){grid-column:2}.step button{grid-row:3}}
 @media(max-width:850px){.step{grid-template-columns:38px 1fr 1fr}.step .step-grip{grid-row:1}}
+body{background:#f3f6fb;color:#192d47}aside{background:#11253e;padding:22px 14px}aside small{margin:17px 12px 6px;color:#a1b4d2}aside button{padding:8px 14px}aside .on{background:#244565;box-shadow:inset 3px 0 #55d6be}
+main{padding:0 clamp(16px,3.2vw,54px) 40px}h1{font-size:26px;margin:4px 0 14px;letter-spacing:-.4px}
+.context{padding:10px 0 14px;border-bottom:1px solid #dae2ee;margin-bottom:20px;gap:16px}
+.context label,.box label{font-size:13px;font-weight:600;color:#54667e}
+.context label{flex:1;max-width:340px;margin:0}.context select,.box select{margin-top:4px;font:15px "Segoe UI",sans-serif;color:#19334f}
+.context .red{padding:8px 12px;border:1px solid #f7bcc3}
+.box{padding:18px 20px;box-shadow:0 3px 8px #18264104;border-radius:12px}
+button,a{font-weight:600;transition:background .15s}button:focus-visible,select:focus,input:focus,textarea:focus,summary:focus-visible{outline:2px solid #699ae4;outline-offset:2px}
+.box tbody tr:not(:first-child):hover{background:#f6faff}th{color:#4b617d}td,th{padding:11px 12px}td:last-child{white-space:nowrap}
+.cards .box{margin-bottom:0}.cards b{font-variant-numeric:tabular-nums}
+#caseSearch{min-width:165px;max-width:420px}#runGroup{width:auto}.more{width:50px;padding:6px;border:none;background:#f0f4fb;font-size:17px;vertical-align:middle}
+.amber{background:#fff1d4;color:#905807}fieldset.row{border:0;flex-basis:100%;padding:0}#runProgress{padding:12px 16px;background:#e3efff;border-radius:10px}progress{display:block;accent-color:#2464ca;width:100%;height:12px;margin-top:6px}
+#toast{position:fixed;bottom:20px;right:20px;background:#133755;color:white;border-radius:10px;padding:13px 20px;z-index:5;box-shadow:0 6px 22px #0002}
+dialog:has(#steps){width:min(96vw,1160px);padding:20px 24px 0;max-height:92vh}
+.step-block{border-bottom:1px solid #e6ecf5;padding:4px 0}
+.step{grid-template-columns:44px 160px minmax(215px,1.6fr) minmax(120px,1fr) 90px 52px;gap:9px}
+.step label{color:#50647e}.step input,.step select{height:40px}.step-grip{height:40px}
+.step-tools{display:flex;align-items:center;position:absolute;right:3px;bottom:3px;gap:2px}
+.step-tools button{width:33px;height:34px;padding:0;font-size:19px;color:#275bb6}
+.target-field{position:relative;min-width:0}.target-field:has(.step-tools) input{padding-right:77px}
+.match:empty{display:none}.match:not(:empty){padding:5px 10px;border-radius:6px;font-size:13px}
+.editor-actions{position:sticky;bottom:0;background:white;padding:13px 0;z-index:3;border-top:1px solid #dce4f0;box-shadow:0 -5px 12px #fff}
+.step .more{align-self:end}.step-block{scroll-margin-bottom:85px}
+@media(max-width:850px){.step{grid-template-columns:44px 1fr 100px 52px}.step label:nth-child(3){grid-area:2/1/3/5}.step label:nth-child(4){grid-area:3/1/4/5}.step button{grid-row:auto}.step .step-grip{grid-area:1/1}.step label:nth-child(5){grid-area:1/3}.step .more{grid-area:1/4}.row>.grow{min-width:135px}.box{padding:12px}dialog:has(#steps){padding:14px 10px 0}}
+@media(max-width:540px){.step{grid-template-columns:34px 1fr 68px 40px;gap:4px}.step .more{width:40px}.step select,.step input{padding:5px}.step label{font-size:11px}.context label{flex-basis:100%}.row{gap:6px}td:last-child{white-space:normal}}
+.step .target-field{align-self:end}
+@media(max-width:850px){.step .target-field{grid-area:2/1/3/5}}
+@media(min-width:851px) and (max-width:930px){.step{grid-template-columns:40px 134px minmax(170px,1fr) 118px 74px 48px}}
 </style>
 <aside><b class=logo><span>✓</span> QA Studio</b><nav id=menu></nav></aside>
-<main><div class=row style="margin-bottom:18px"><label class=grow style="max-width:440px">Dự án<select id=projectSelect onchange="switchProject(this.value)"></select></label></div><div class=row><h1 class=grow id=heading></h1><span id=notice></span><button id=halt class=red onclick="send({op:'stop'})" hidden style="display:none">Dừng</button></div><div id=view></div></main>
+<main><div class="row context"><label>Dự án<select id=projectSelect onchange="switchProject(this.value)"></select></label><label id=envWrap>Môi trường<select id=sharedEnv onchange="setScope(this.value)"></select></label><strong class="pill red" id=prod hidden>PRODUCTION · Dữ liệu thật</strong></div>
+<div class=row><h1 class=grow id=heading></h1><span id=notice></span><button id=halt class=red onclick="send({op:'stop'})" style="display:none">Dừng</button></div><div id=runProgress hidden></div><div id=view></div><div id=toast role=status hidden></div></main>
 <dialog id=modal><form id=form></form></dialog>
 <script>
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
@@ -54,7 +83,7 @@ async function switchProject(id){
  finally{switching=false;$('projectSelect').disabled=false}
  currentProject=S.project
  localStorage.setItem('qa-project',currentProject)
- selected.clear();scope='';config={env:S.env.find(x=>!x.production)?.id||''};filterLog={};logPage=1;activeRun=null
+ caseQuery=''; selected.clear();scope='';config={env:S.env.find(x=>!x.production)?.id||''};filterLog={};logPage=1;activeRun=null
  $('notice').textContent=S.job.message
  if(S.job.busy){clearTimeout(timer);timer=setTimeout(progress,700)}
  render()
@@ -124,7 +153,7 @@ async function refresh(){
   currentProject=S.project;localStorage.setItem('qa-project',currentProject)
   selected.clear();config={};filterLog={};activeRun=null
  }
- if(!find('env',config.env).id)changeEnv(S.env.find(x=>!x.production)?.id||'')
+ if(config.env===undefined||config.env&&!find('env',config.env).id)changeEnv(S.env.find(x=>!x.production)?.id||'')
  if(scope&&scope!=='unassigned'&&!find('env',scope).id)scope=''
  if(find('sources',config.source).envId!==config.env)config.source=''
  if(find('accounts',config.account).env!==config.env)config.account=''
@@ -137,12 +166,19 @@ async function progress(){
  const current=await send({op:'progress'})
  if(!current.busy)return refresh()
  S.job=current
- $('notice').textContent=current.message
- if(page==='record')render()
+ $('notice').textContent=current.message;updateProgress()
+ if(page==='record'&&current.mode==='record')render()
  timer=setTimeout(progress,700)
 }
 function go(k){
- if(page==='run'&&['runs','cases','sources','home'].includes(k))scope=config.env||''
+ caseQuery=''
+ if(['run','record'].includes(k)&&!['run','record'].includes(page)){
+  if(scope==='unassigned')changeEnv('')
+  else if(scope&&scope!==config.env)changeEnv(scope)
+  else if(!scope&&find('env',config.env).production)changeEnv('')
+ }
+ if(['run','record'].includes(page))scope=config.env||''
+ if(k==='accounts'&&scope==='unassigned')scope=''
  page=k;render()
 }
 function timeoutDialog(){
@@ -154,11 +190,10 @@ let delay=Number(localStorage.getItem('qa-delay'))||2
 let hold=Number(localStorage.getItem('qa-hold')??15)
 function playbackPanel(){
  const options=(values,value)=>opts(values.map(id=>({id,name:id?id+' giây':'Đóng ngay'})),value)
- return `<fieldset class=row style="border:0;margin:10px 0;padding:0" ${S.job.busy?'disabled':''}>
- <label><input type=checkbox ${watch?'checked':''} onchange="watch=this.checked;localStorage.setItem('qa-watch',watch);if(watch)config.hidden=false;render()"> Xem chậm</label>
- ${watch?`<label>Nghỉ trước mỗi bước<select onchange="delay=Number(this.value);localStorage.setItem('qa-delay',delay)">${options([0.5,1,2,3,5,10],delay)}</select></label>
- <label>Giữ Chrome sau mỗi kịch bản<select onchange="hold=Number(this.value);localStorage.setItem('qa-hold',hold)">${options([0,5,10,15,30,60,120,300],hold)}</select></label>
- <small class=grow>Áp dụng cả khi gặp lỗi. Nhấn Dừng trong lúc giữ Chrome để kết thúc sớm và dừng cả loạt.</small>`:''}</fieldset>`
+ const mode=watch?'Xem chậm':config.hidden?'Chạy ẩn':'Bình thường'
+ return `<label class=grow>Chế độ chạy<select ${S.job.busy?'disabled':''} onchange="watch=this.value==='Xem chậm';config.hidden=this.value==='Chạy ẩn';localStorage.setItem('qa-watch',watch);render()">${choices(['Bình thường','Chạy ẩn','Xem chậm'],mode)}</select></label>
+ ${watch?`<fieldset class=row ${S.job.busy?'disabled':''}><label>Nghỉ trước mỗi bước<select onchange="delay=Number(this.value);localStorage.setItem('qa-delay',delay)">${options([0.5,1,2,3,5,10],delay)}</select></label>
+ <label>Giữ Chrome sau mỗi kịch bản<select onchange="hold=Number(this.value);localStorage.setItem('qa-hold',hold)">${options([0,5,10,15,30,60,120,300],hold)}</select></label></fieldset>`:''}`
 }
 let scope=''
 function filtered(items,key=scope){
@@ -167,10 +202,7 @@ function filtered(items,key=scope){
 function changeEnv(id){
  config.env=id;config.source='';config.account='';selected.clear();logPage=1
 }
-function scopeBar(){
- const options=[{id:'',name:'Tất cả môi trường'},...S.env,{id:'unassigned',name:'Chưa gán'}]
- return `<label style="max-width:400px">Môi trường<select onchange="scope=this.value;logPage=1;if(scope&&scope!=='unassigned')changeEnv(scope);render()">${opts(options,scope)}</select></label>`
-}
+
 function exportURL(kind,key){
  return kind+'.xlsx?project='+currentProject+(key?'&env='+encodeURIComponent(key):'')
 }
@@ -208,14 +240,77 @@ function duplicateCase(id){
  }
  $('form').querySelector('.primary').onclick=open
 }
+let caseQuery='',settingsTab=0
+function notify(text){
+ const el=$('toast')
+ el.textContent=text;el.hidden=false
+ clearTimeout(notify.timeout);notify.timeout=setTimeout(()=>el.hidden=true,3200)
+}
+function setScope(value){
+ scope=value
+ changeEnv(value==='unassigned'?'':value)
+ filterLog={};render()
+}
+function updateHeader(){
+ const run=['run','record'].includes(page)
+ const list=run?[{id:'',name:'Chọn môi trường'},...S.env]:[{id:'',name:'Tất cả môi trường'},...S.env,...(page==='accounts'?[]:[{id:'unassigned',name:'Chưa gán'}])]
+ const id=run?config.env:scope
+ $('envWrap').hidden=!['home','cases','run','runs','record','sources','accounts'].includes(page)
+ $('sharedEnv').innerHTML=opts(list,id)
+ $('sharedEnv').disabled=S.job.busy
+ $('prod').hidden=$('envWrap').hidden||!find('env',id).production
+}
+function updateProgress(){
+ const j=S.job,p=$('runProgress')
+ p.hidden=!(j.busy&&j.mode==='run'&&j.project===currentProject)
+ if(p.hidden)return
+ const done=j.completed||0,total=j.total||1
+ const fraction=j.current>done&&j.stepCount?(j.step-1)/j.stepCount:0
+ const percent=Math.floor((done+fraction)/total*100)
+ p.innerHTML=`<strong>Kịch bản ${j.current||1}/${total}</strong> · Đã xong ${done} · ${percent}%<progress max=100 value="${percent}"></progress>`
+}
 function setup(){
- return box('<div class=row>'+[['env','Môi trường',S.env],['account','Tài khoản',S.accounts.filter(a=>a.env===config.env).map(a=>({...a,name:a.name+' · '+a.role}))],['source','Dữ liệu',S.sources.filter(s=>s.envId===config.env)]].slice(0,page==='record'?1:3).map(([k,t,a])=>`<label class=grow>${t}<select onchange="if('${k}'==='env')changeEnv(this.value);else config.${k}=this.value;render()">${k==='env'?'<option value="">Chọn môi trường</option>':'<option value="">Không dùng</option>'}${opts(a,config[k])}</select></label>`).join('')+'</div>'+esc(find('env',config.env).url)+(find('env',config.env).production?' <b class="pill red">Production</b>':''))
+ const env=find('env',config.env)
+ if(!env.id)return box('Chọn môi trường ở đầu trang để tiếp tục.')
+ if(page==='record')return box(esc(env.url))
+ const accounts=S.accounts.filter(a=>a.env===env.id).map(a=>({...a,name:a.name+' · '+a.role+(a.needsPassword?' · Cần nhập lại mật khẩu':'')}))
+ const sources=S.sources.filter(a=>a.envId===env.id)
+ const select=(key,name,items)=>`<label class=grow>${name}<select id="${key}Select" onchange="config.${key}=this.value" ${S.job.busy?'disabled':''}><option value="">Không dùng</option>${opts(items,config[key])}</select></label>`
+ return box('<div class=row>'+select('account','Tài khoản',accounts)+select('source','Dữ liệu',sources)+playbackPanel()+'</div><small>'+esc(env.url)+'</small>')
+}
+function searchBox(){
+ return `<input type=search id=caseSearch class=grow aria-label="Tìm kịch bản" placeholder="Tìm tên kịch bản…" value="${esc(caseQuery)}" oninput="if(!event.isComposing)searchCases(this)" oncompositionend="searchCases(this)">`
+}
+function searchCases(input){
+ const pos=input.selectionStart
+ caseQuery=input.value;render()
+ const next=$('caseSearch')
+ next.focus({preventScroll:true});next.setSelectionRange(pos,pos)
+}
+function matchesCase(c){return c.name.toLocaleLowerCase().includes(caseQuery.trim().toLocaleLowerCase())}
+function caseStatus(c){
+ const last=S.runs.find(r=>r.case===c.id&&r.envId===c.envId)
+ return !last?'Chưa chạy':last.changed?'<span class="pill amber">Đã sửa · Cần chạy lại</span>':badge(last.status)
+}
+function casePage(){
+ const items=filtered(S.cases).filter(matchesCase)
+ const tools='<div class=row>'+searchBox()+btn('＋ Tạo kịch bản','edit()','primary')+btn('● Ghi thao tác',"go('record')")+btn('Nhập Excel',"openImport('cases')")+link('Xuất Excel',exportURL('cases',scope))+'</div>'
+ return tools+box(table(['Kịch bản','Môi trường','Bước','Gần nhất','Thao tác'],items.map(c=>[
+ esc(c.name),esc(find('env',c.envId).name||'Chưa gán'),c.steps.length,caseStatus(c),
+ btn('Sửa',`edit('${c.id}')`)+`<select class=more aria-label="Thao tác kịch bản" onchange="caseAction(this,'${c.id}')"><option value="">⋮</option><option value="copy">Nhân bản</option>${S.projects.length>1?'<option value="move">Chuyển dự án</option>':''}<option value="delete">Xóa</option></select>`
+ ])))
+}
+function caseAction(el,id){
+ const action=el.value;el.value=''
+ if(action==='copy')duplicateCase(id)
+ if(action==='move')moveCase(id)
+ if(action==='delete')removeItem(id)
 }
 function historyRows(r){return table(['Thời gian','Kịch bản','Môi trường','Kết quả','Giây',''],r.map(x=>[esc(x.date),esc(x.name),esc(x.env),badge(x.status),x.seconds,btn('Chi tiết',`detail('${x.id}')`)]))}
 function dashboard(){
  const cases=filtered(S.cases),r=filtered(S.runs),latest=new Map()
- for(const run of r)if(!latest.has(run.case))latest.set(run.case,run.status)
- const n=cases.filter(c=>latest.has(c.id)).length
+ for(const run of r)if(!latest.has(run.case))latest.set(run.case,run.changed?'':run.status)
+ const n=cases.filter(c=>latest.get(c.id)).length
  const p=cases.filter(c=>latest.get(c.id)==='Đạt').length
  const ratio=n?Math.round(p/n*1000)/10:0
  let days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);let date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');let a=r.filter(x=>x.date.startsWith(date));return [date.slice(5).split('-').reverse().join('/'),a.length,a.filter(x=>x.status==='Đạt').length]})
@@ -318,53 +413,108 @@ function policyDialog(){
  const field=(k,t)=>`<label>${t} (ngày)<select name="${k}">${choices([7,30,60,90],p[k])}</select></label>`
  popup('Thời gian lưu lịch sử',`<label><input name=auto type=checkbox ${p.auto?'checked':''}> Tự động dọn lịch sử và ảnh lỗi</label>`+field('days','Lưu kết quả')+field('photos','Lưu ảnh')+'<p>Áp dụng cho tất cả dự án. Khi bật, ứng dụng xóa vĩnh viễn dữ liệu quá hạn lúc khởi động và mỗi giờ khi rảnh. Kết quả và ảnh có phiếu lỗi được giữ lại. Không tự sao lưu Excel.</p>',d=>send({op:'policy',auto:!!d.auto,days:+d.days,photos:+d.photos}))
 }
-let optionsOpen=false
+
 function recentRuns(){
  const recent=S.runs.filter(r=>config.env&&r.envId===config.env).slice(0,5)
  return box('<div class=row><h2 class=grow>Kết quả gần nhất</h2>'+
   btn('Xem tất cả →',"filterLog={};logPage=1;go('runs')")+'</div>'+historyRows(recent))
 }
 function execution(){
- const cases=runCases(),latest=new Map()
- for(const r of S.runs)if(r.envId===config.env&&!latest.has(r.case))latest.set(r.case,r.status)
- const controls=`<div class=row>${btn('▶ Chạy đã chọn',"start('run',[...selected])",'primary')}${btn('Chạy tất cả',"start('run',runCases().map(x=>x.id))")}
- ${btn(optionsOpen?'Ẩn tùy chọn':'Tùy chọn','optionsOpen=!optionsOpen;render()')}
- <small>${watch?'Xem chậm · '+delay+' giây/bước · Giữ Chrome '+hold+' giây':config.hidden?'Chạy ẩn':'Hiện Chrome'}</small></div>`
- const options=optionsOpen?box(`<label><input type=checkbox ${config.hidden?'checked':''} ${watch||S.job.busy?'disabled':''} onchange="config.hidden=this.checked;render()"> Chạy ẩn</label>`+playbackPanel()):''
- const list=table(['Chọn','Kịch bản','Số bước','Gần nhất',''],cases.map(x=>[
-  `<input type=checkbox ${selected.has(x.id)?'checked':''} onchange="this.checked?selected.add('${x.id}'):selected.delete('${x.id}')">`,
-  esc(x.name),x.steps.length,latest.has(x.id)?badge(latest.get(x.id)):'Chưa chạy',btn('▶ Chạy',`start('run',['${x.id}'])`)]))
+ const cases=runCases().filter(matchesCase)
+ const ids=new Set(cases.map(c=>c.id))
+ selected=new Set([...selected].filter(id=>ids.has(id)))
+ const controls=`<div class=row>${searchBox()}<small>${cases.length} kịch bản</small>
+ <select id=runGroup aria-label="Phạm vi chạy" ${S.job.busy?'disabled':''}><option value="selected">Đã chọn (${selected.size})</option><option value="all">Tất cả đang hiển thị (${cases.length})</option></select>
+ <button class=primary ${!cases.length||S.job.busy?'disabled':''} onclick="start('run', $('runGroup').value==='all'?runCases().filter(matchesCase).map(x=>x.id):[...selected])">▶ Chạy</button></div>`
+ const list=table(['Chọn','Kịch bản','Bước','Gần nhất',''],cases.map(x=>[
+  `<input type=checkbox aria-label="Chọn ${esc(x.name)}" ${selected.has(x.id)?'checked':''} onchange="this.checked?selected.add('${x.id}'):selected.delete('${x.id}');$('runGroup').value='selected';$('runGroup').options[0].textContent='Đã chọn ('+selected.size+')'">`,
+  esc(x.name),x.steps.length,caseStatus(x),btn('Chạy riêng',`start('run',['${x.id}'])`)]))
  const note=S.cases.some(c=>!c.envId)?'<p>Có kịch bản chưa gán môi trường. Vào Kịch bản kiểm thử → Chưa gán → Sửa.</p>':''
- return setup()+controls+options+note+box(list)+recentRuns()
+ return setup()+box(controls+note+list)+recentRuns()
+}
+async function transferData(action,file,token=''){
+ const resp=await fetch('/backup/'+action,{method:'POST',body:file||new Blob([]),headers:{'X-Preview':token}})
+ if(!resp.ok)throw Error('Không kết nối được chức năng sao lưu. Hãy khởi động lại QA Studio.')
+ if(resp.headers.get('Content-Type')==='application/zip'){
+  const url=URL.createObjectURL(await resp.blob()),a=document.createElement('a')
+  a.href=url;a.download=resp.headers.get('Content-Disposition').split('"')[1];a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),60000)
+  return
+ }
+ const result=await resp.json()
+ if(result.error)throw Error(result.error)
+ return result
+}
+async function backupAction(b,restore){
+ const file=$('zipInput').files[0],status=$('zipStatus')
+ if(restore&&!file)return alert('Chọn tệp ZIP toàn bộ cần kiểm tra.')
+ if(restore&&file.size>256*1024*1024)return alert('Tệp vượt 256 MB.')
+ b.disabled=true
+ status.textContent=restore?'Đang kiểm tra ZIP…':'Đang tạo bản sao…'
+ try{
+  if(!restore){
+   await transferData('export')
+   status.textContent='Đã gửi tệp ZIP đến trình duyệt. Kiểm tra mục Tải xuống.'
+   return
+  }
+  const info=await transferData('preview',file)
+  status.textContent='Đã kiểm tra '+file.name
+  const labels={projects:'Dự án',cases:'Kịch bản',env:'Môi trường',accounts:'Tài khoản',docs:'Tài liệu',sources:'Nguồn Excel',runs:'Lượt chạy',bugs:'Phiếu lỗi'}
+  const counts=Object.entries(labels).map(([k,title])=>esc(title)+' <b>'+(info.counts[k]||0)+'</b>').join(' · ')
+  popup('Kiểm tra trước khi khôi phục',`<p>${esc(file.name)} · ${esc(info.date)}</p><p>${counts}</p>
+   <p>${info.files} tệp đính kèm. <b>${info.missing} tệp thiếu trong bản sao.</b></p>
+   <div class=run-error><strong>Thay thế toàn bộ dữ liệu trên máy này, gồm cả dự án đã lưu trữ.</strong>
+   Ứng dụng sẽ sao lưu dữ liệu hiện tại trước khi thay thế. Bạn cần nhập lại mật khẩu tài khoản. Chỉ tiếp tục với tệp từ nguồn tin cậy.</div>
+   <label><input type=checkbox required> Tôi đồng ý thay thế toàn bộ dữ liệu</label>`,async()=>{
+    const submit=$('form').querySelector('button[type=submit]')
+    submit.disabled=true
+    try{
+     const result=await transferData('restore',file,info.token)
+     alert('Đã khôi phục. Bản sao trước khi thay thế nằm tại data/'+result.backup+'\nVào Tài khoản → Sửa để nhập lại mật khẩu.'+(result.failed?'\nCòn '+result.failed+' tệp cũ chưa dọn được.':''))
+     localStorage.removeItem('qa-project')
+     location.reload()
+    }finally{submit.disabled=false}
+   })
+  const submit=$('form').querySelector('.primary')
+  submit.type='submit';submit.className='red';submit.textContent='Khôi phục toàn bộ'
+  submit.insertAdjacentHTML('afterend',' '+btn('Hủy',"$('modal').close()"))
+ }catch(e){status.textContent=e.message}
+ finally{b.disabled=false}
 }
 function settingsPage(){
  const t=S.timeouts,p=S.policy
- return box('<h2>Thời gian chờ</h2><p>Đối tượng '+t.element+' giây · Tải trang '+t.load+' giây · Chuyển trang '+t.url+' giây</p>'+btn('Đổi thời gian chờ','timeoutDialog()'))+
- box('<h2>Lưu lịch sử</h2><p>'+(p.auto?'Tự dọn sau '+p.days+' ngày · Ảnh lỗi '+p.photos+' ngày':'Tự động dọn đang tắt')+'</p>'+btn('Thời gian lưu','policyDialog()'))+
- box('<h2>Trợ lý AI</h2><p>'+(S.ai?'Đã cấu hình OPENAI_API_KEY':'Chưa cấu hình OPENAI_API_KEY')+'. Quản lý khóa trong biến môi trường Windows.</p>')
+ const tabs=['Sao lưu và khôi phục','Thời gian chờ','Lưu lịch sử','Trợ lý AI']
+ const panels=[box('<h2>Sao lưu và khôi phục</h2><p>Toàn bộ dự án, tài khoản, cấu hình, lịch sử và tệp liên kết. Không xuất trường mật khẩu tài khoản hoặc khóa API. ZIP không mã hóa, có thể chứa dữ liệu nghiệp vụ.</p>'+
+ btn('Xuất bản sao ZIP','backupAction(this,false)','primary')+
+ '<label>Khôi phục từ ZIP toàn bộ · tối đa 256 MB<input id=zipInput type=file accept=".zip"></label>'+
+ btn('Kiểm tra dữ liệu','backupAction(this,true)')+' <span role=status id=zipStatus></span>'),
+ box('<h2>Thời gian chờ</h2><p>Đối tượng '+t.element+' giây · Tải trang '+t.load+' giây · Chuyển trang '+t.url+' giây</p>'+btn('Đổi thời gian chờ','timeoutDialog()')),
+ box('<h2>Lưu lịch sử</h2><p>'+(p.auto?'Tự dọn sau '+p.days+' ngày · Ảnh lỗi '+p.photos+' ngày':'Tự động dọn đang tắt')+'</p>'+btn('Thời gian lưu','policyDialog()')),
+ box('<h2>Trợ lý AI</h2><p>'+(S.ai?'Đã cấu hình OPENAI_API_KEY':'Chưa cấu hình OPENAI_API_KEY')+'. Quản lý khóa trong biến môi trường Windows.</p>')]
+ return '<div class=row>'+tabs.map((name,i)=>btn(name,'settingsTab='+i+';render()',settingsTab===i?'primary':'')).join('')+'</div>'+panels[settingsTab]
 }
 function render(){
- $('menu').innerHTML=Object.keys(pages).map(k=>({home:'<small>DỰ ÁN</small>',cases:'<small>KIỂM THỬ</small>',settings:'<small>HỆ THỐNG</small>',bugs:'<small>KẾT QUẢ</small>',env:'<small>THIẾT LẬP</small>'}[k]||'')+btn(pages[k],`go('${k}')`,page===k?'on':'')).join('')
+ $('menu').innerHTML=Object.keys(pages).filter(k=>k!=='record').map(k=>({home:'<small>DỰ ÁN</small>',cases:'<small>KIỂM THỬ</small>',settings:'<small>HỆ THỐNG</small>',bugs:'<small>KẾT QUẢ</small>',env:'<small>THIẾT LẬP</small>'}[k]||'')+btn(pages[k],`go('${k}')`,(page===k||page==='record'&&k==='cases')?'on':'')).join('')
  $('projectSelect').innerHTML=opts(S.projects,currentProject)
  $('projectSelect').disabled=S.job.busy
  const projectActions=S.job.busy?'<small>Đợi kết thúc thao tác để quản lý dự án.</small>':btn('＋ Tạo dự án','projectForm(false)','primary')+btn('Đổi tên','projectForm(true)')+(S.projects.length>1?btn('Lưu trữ','projectArchive()')+btn('Xóa dự án','deleteProject()','red'):'<small>Giữ ít nhất 1 dự án hoạt động</small>')+(S.archived.length?btn('Đã lưu trữ ('+S.archived.length+')','archivedList()'):'')
- $('heading').textContent=pages[page]+(['home','cases','run','runs','bugs'].includes(page)?' · '+find('projects',currentProject).name:['env','accounts','docs','sources'].includes(page)?' · Dùng chung':'')
+ $('heading').textContent=pages[page];updateHeader();updateProgress()
  let s='',k=page
- if(k==='home')s=scopeBar()+dashboard()
+ if(k==='home')s=dashboard()
+ else if(k==='cases')s=casePage()
  else if(k==='projects')s=box('<h2>'+esc(find('projects',currentProject).name)+'</h2><p>'+S.cases.length+' kịch bản · '+S.runs.length+' lượt chạy · '+S.bugs.length+' phiếu lỗi</p><div class=row>'+projectActions+'</div>')
- else if(k==='runs')s=scopeBar()+logPanel()
- else if(k==='record')s=setup()+box('<p>Thao tác trong cửa sổ Chrome mới. Sau khi nhập, bấm ra ngoài ô để ghi giá trị. Chỉ dùng dữ liệu thử nghiệm. Dừng ghi rồi kiểm tra từng bước.</p>'+btn('● Bắt đầu ghi',"start('record')",'primary')+' '+btn('Dùng '+S.job.steps.length+' bước','edit(null,true)')+table(['Thao tác','Đối tượng','Giá trị'],S.job.steps.map(a=>a.map(esc))))
+ else if(k==='runs')s=logPanel()
+ else if(k==='record')s=btn('← Kịch bản kiểm thử',"go('cases')")+setup()+box('<p>Thao tác trong cửa sổ Chrome mới. Sau khi nhập, bấm ra ngoài ô để ghi giá trị. Chỉ dùng dữ liệu thử nghiệm. Dừng ghi rồi kiểm tra từng bước.</p>'+btn('● Bắt đầu ghi',"start('record')",'primary')+' '+btn('Dùng '+S.job.steps.length+' bước','edit(null,true)')+table(['Thao tác','Đối tượng','Giá trị'],S.job.steps.map(a=>a.map(esc))))
  else if(k==='run')s=execution()
  else if(k==='settings')s=settingsPage()
  else{
  let files=['docs','sources'].includes(k)
- const byEnv=['cases','sources'].includes(k)
- if(byEnv)s+=scopeBar()
+ const byEnv=k==='sources'
  if(k==='docs')s+=box(upload(k))
  if(byEnv)s+=btn('Nhập Excel',`openImport('${k}')`)+' '
- if(k==='cases')s+=link('Xuất kịch bản',exportURL('cases',scope))+' '
- if(!files)s+=btn('＋ Thêm mới',k==='cases'?'edit()':'manage()','primary')
- s+=box(table(['Tên','Thông tin','Thao tác'],(byEnv?filtered(S[k]):S[k]).map(x=>[esc(x.name)+(byEnv?'<br><small>'+esc(find('env',x.envId).name||'Chưa gán')+'</small>':''),files?link('Tải xuống',x.file):esc(k==='cases'?x.steps.length+' bước':k==='accounts'?[find('env',x.env).name,x.user,x.role,x.rights].join(' · '):k==='env'?x.url:x.status),(!files?btn('Sửa',`${k==='cases'?'edit':'manage'}('${x.id}')`):'')+(k==='sources'?btn('Gán môi trường',`assignSource('${x.id}')`):k==='cases'?btn('Nhân bản',`duplicateCase('${x.id}')`):'')+(k==='cases'&&S.projects.length>1?btn('Chuyển',`moveCase('${x.id}')`):'')+btn('Xóa',`removeItem('${x.id}')`,'red')])))
+
+ if(!files)s+=btn('＋ Thêm mới','manage()','primary')
+ s+=box(table(['Tên','Thông tin','Thao tác'],(byEnv?filtered(S[k]):k==='accounts'&&scope?S[k].filter(a=>a.env===scope):S[k]).map(x=>[esc(x.name)+(byEnv?'<br><small>'+esc(find('env',x.envId).name||'Chưa gán')+'</small>':''),files?link('Tải xuống',x.file):esc(k==='accounts'?[find('env',x.env).name,x.user,x.role,x.rights,x.needsPassword?"Cần nhập lại mật khẩu":""].filter(Boolean).join(' · '):k==='env'?x.url:x.status),(!files?btn('Sửa',`${'manage'}('${x.id}')`):'')+(k==='sources'?btn('Gán môi trường',`assignSource('${x.id}')`):'')+btn('Xóa',`removeItem('${x.id}')`,'red')])))
  }
  $('view').innerHTML=s
 }
@@ -375,8 +525,7 @@ function needsAccount(c){
 function promptAccount(){
  const available=S.accounts.some(a=>a.env===config.env)
  alert(available?'Chọn tài khoản ở mục Tài khoản trong màn hình Thực thi rồi chạy lại.':'Chưa có tài khoản cho môi trường này. Vào Tài khoản để thêm trước khi chạy.')
- document.querySelector('#view select:nth-of-type(1)')?.scrollIntoView({block:'center'})
- if(available)document.querySelectorAll('#view select')[1]?.focus()
+ if(available)$('accountSelect')?.focus()
 }
 async function start(op,ids,confirmed=false){
  if(!config.env)return alert('Hãy chọn môi trường trước khi chạy.')
@@ -388,18 +537,34 @@ async function start(op,ids,confirmed=false){
  if(op==='run'&&env.production&&!confirmed&&!confirm('PRODUCTION · '+env.name+'\n'+env.url+'\nChạy '+ids.length+' kịch bản có thể thay đổi dữ liệu thật. Tiếp tục?'))return
  await send({...config,confirmedProd:env.production?[env.id,env.url]:null,op,ids,watch,delay,hold,hidden:op==='run'&&!watch&&config.hidden});refresh()
 }
+let draftBaseline=''
+function draftState(){
+ return JSON.stringify([$('form').elements.namedItem('name').value,$('inspectEnv').value,draft])
+}
+function dirtyEditor(){return $('modal').open&&$('steps')&&draftBaseline!==draftState()}
+function requestClose(){
+ if(!dirtyEditor()||confirm('Bỏ các thay đổi chưa lưu của kịch bản?'))$('modal').close()
+}
 function popup(title,body,save){
- $('form').innerHTML='<div class=row><h2 class=grow>'+title+'</h2>'+btn('✕',"$('modal').close()")+'</div>'+body+(save?'<br><button class=primary>Lưu</button>':'')
- $('form').onsubmit=async e=>{e.preventDefault();if(save){await save(Object.fromEntries(new FormData(e.target)));$('modal').close();refresh()}}
+ $('form').innerHTML='<div class=row><h2 class=grow>'+title+'</h2>'+btn('✕',"requestClose()")+'</div>'+body+(save?'<br><button class=primary>Lưu</button>':'')
+ $('form').onsubmit=async e=>{
+  e.preventDefault()
+  if(!save||inspector)return
+  const wasEditor=!!$('steps')
+  await save(Object.fromEntries(new FormData(e.target)))
+  $('modal').close()
+  if(wasEditor)notify('Đã lưu kịch bản')
+  refresh()
+ }
  $('modal').showModal()
 }
 function manage(id='',run=''){
- let k=page,x=find(k,id),r=find('runs',run||x.run),field=(n,t,v=x[n],type='text')=>`<label>${t}<input name="${n}" type="${type}" value="${esc(v)}" ${type==='password'&&id?'':'required'}></label>`
+ let k=page,x=find(k,id),r=find('runs',run||x.run),field=(n,t,v=x[n],type='text')=>`<label>${t}<input name="${n}" type="${type}" value="${esc(v)}" ${type==='password'&&id&&!x.needsPassword?'':'required'}></label>`
  let b=field('name','Tên',x.name||(r.name?'Lỗi · '+r.name:''))
  if(k==='env')b+=field('url','Địa chỉ bắt đầu',x.url,'url')+
   `<label><input type=checkbox name=production ${x.production?'checked':''}> Production · Yêu cầu xác nhận trước khi chạy</label><small>Tên chứa từ Pro, Prod hoặc Production luôn yêu cầu xác nhận.</small>`+
   `<label>Địa chỉ đăng nhập SSO tin cậy (tùy chọn)<input type=url name=sso placeholder="https://sso.example.com" value="${esc(x.sso)}"></label><small>Chỉ nhập tên miền HTTPS đã xác minh với quản trị viên, kèm cổng nếu có. Để trống nếu đăng nhập cùng địa chỉ.</small>`
- if(k==='accounts')b+='<label>Môi trường<select name=env required>'+opts(S.env,x.env)+'</select></label>'+field('user','Tên đăng nhập')+field('password','Mật khẩu '+(id?'(để trống để giữ nguyên)':''),'','password')+field('role','Chức vụ')+field('rights','Quyền cần kiểm thử')
+ if(k==='accounts')b+='<label>Môi trường<select name=env required>'+opts(S.env,x.env||scope)+'</select></label>'+field('user','Tên đăng nhập')+field('password','Mật khẩu '+(id&&!x.needsPassword?'(để trống để giữ nguyên)':''),'','password')+field('role','Chức vụ')+field('rights','Quyền cần kiểm thử')
  if(k==='bugs')b+='<label>Trạng thái<select name=status>'+choices(['Mới','Đang xử lý','Đã đóng'],x.status)+'</select></label><label>Mô tả<textarea name=detail>'+esc(x.detail??(r.id?bugText(activeRun?.id===r.id?activeRun:r):''))+'</textarea></label>'+(r.shot?link('Ảnh lỗi',r.shot):'')
  popup(pages[k],b,d=>{
   if(k==='env'&&d.sso&&d.sso!==x.sso){
@@ -437,7 +602,7 @@ function explainRun(r){
   help='Nếu đây là trang SSO chính thức, vào Môi trường → Sửa '+r.env+' và nhập địa chỉ SSO đã xác minh. Log cũ chưa ghi địa chỉ, hãy chạy lại để xem.'
  }else if(!r.account&&!r.accountId&&msg.startsWith('Kiểm tra tài khoản và môi trường')){
   reason='Chưa chọn tài khoản cho '+r.env
-  help='Bấm Chạy lại, chọn tài khoản trên màn hình Thực thi rồi bấm Chạy đã chọn.'
+  help='Bấm Chạy lại, chọn tài khoản trên màn hình Thực thi rồi bấm Chạy.'
  }else if(/^(Dự kiến|Không có khóa|Chưa chọn nguồn|Chưa chọn tài khoản|Kiểm tra tài khoản|Khác môi trường)| dự kiến /.test(msg)){
   reason=msg.split('\n')[0];help=''
  }
@@ -461,6 +626,7 @@ function retryRun(){
  const env=find('env',r.envId),acc=find('accounts',r.accountId),src=find('sources',r.sourceId)
  if(!c.envId||c.envId!==r.envId)return alert('Kịch bản chưa gán hoặc đã đổi môi trường. Kiểm tra lại trong Kịch bản kiểm thử.')
  if(src.id&&src.envId!==env.id)return alert('Nguồn dữ liệu đã đổi môi trường. Hãy chọn lại ở Thực thi.')
+ scope=env.id||''
  if(env.id&&needsAccount(c)&&(!acc.id||acc.env!==env.id)){
   config={...config,env:env.id,account:'',source:src.id||''}
   $('modal').close();selected=new Set([c.id]);go('run')
@@ -468,7 +634,7 @@ function retryRun(){
  }
  if(!env.id||(r.accountId&&(!acc.id||acc.env!==env.id))||(r.sourceId&&!src.id)){
   $('modal').close();selected=new Set([c.id]);go('run')
-  return alert('Không đủ cấu hình cũ. Hãy kiểm tra môi trường, tài khoản và dữ liệu rồi bấm Chạy đã chọn.')
+  return alert('Không đủ cấu hình cũ. Hãy kiểm tra môi trường, tài khoản và dữ liệu rồi bấm Chạy.')
  }
  const changed=JSON.stringify(c.steps)!==JSON.stringify(r.steps)
  if(!confirm([...(env.production?['PRODUCTION · Có thể thay đổi dữ liệu thật.']:[]),changed?'Kịch bản đã thay đổi. Chạy phiên bản hiện tại?':'Chạy lại '+c.name+'?',env.name,env.url,acc.name||'Không dùng tài khoản',src.name||'Không dùng dữ liệu'].join('\n')))return
@@ -513,15 +679,27 @@ function edit(id='',record=false,copy=null){
  popup('Soạn kịch bản',`<label>Tên kịch bản<input required name=name value="${esc(x.name)}"></label>
  <details><summary>Trợ lý AI · Tạo hoặc sửa các bước</summary><p>${S.ai?'Nội dung bên dưới và các bước hiện tại sẽ gửi đến OpenAI. Xóa thông tin nhạy cảm trước khi gửi.':'Cần thiết lập OPENAI_API_KEY trước khi mở ứng dụng.'}</p><textarea id=promptText placeholder="Ví dụ: Nút Tạo đơn đã đổi thành Lưu đơn. Sửa bước tương ứng."></textarea>${btn('Gửi và đề xuất','suggest(this)')}<div id=proposal></div></details>
  <label>Môi trường của kịch bản<select required name=env id=inspectEnv><option value="">Chọn môi trường</option>${opts(S.env,caseEnv)}</select></label>
- <small>Chọn trên website hoặc dán XPath vào ô Đối tượng. Kiểm tra mở phiên mới tại URL môi trường. Dùng {{user}} và {{pass}} khi đăng nhập.</small>
+ <small>◎ Chọn trên website · ⌕ Kiểm tra định vị · ⠿ Kéo đổi vị trí · ⋮ Chèn, nhân bản hoặc xóa bước</small>
  <div id=inspectNote role=status></div>
- <details><summary>Hướng dẫn các bước</summary>Trang môi trường tự mở trước. Mở nhận đường dẫn cùng hệ thống. Thấy đợi đối tượng hiển thị. Bằng kiểm tra chữ hoặc giá trị ô. Chọn dùng giá trị tùy chọn. Phím nhận Enter hoặc Tab. Dữ liệu đối chiếu khóa và giá trị trong Excel.</details><div id=steps></div>${btn('＋ Thêm bước',"draft.push(['Thấy','','']);draw()")}`,async d=>{
+ <details><summary>Hướng dẫn các bước</summary>Trang môi trường tự mở trước. Mở nhận đường dẫn cùng hệ thống. Thấy đợi đối tượng hiển thị. Bằng kiểm tra chữ hoặc giá trị ô. Chọn dùng giá trị tùy chọn. Phím nhận Enter hoặc Tab. Dữ liệu đối chiếu khóa và giá trị trong Excel. Dùng {{user}} và {{pass}} để nhập tài khoản. Kiểm tra định vị mở phiên mới tại URL môi trường.</details><div id=steps></div>`,async d=>{
   if(x.envId&&x.envId!==d.env&&!copy&&!confirm('Chuyển kịch bản sang môi trường khác? Lịch sử cũ vẫn thuộc môi trường ban đầu. Để giữ cả hai phiên bản, hãy dùng Nhân bản.'))throw Error('Chưa đổi môi trường.')
   await send({...d,op:'save',kind:'cases',id:editing,steps:draft})
-  if(page==='cases'){scope=d.env;changeEnv(d.env)}
+  if(page==='cases'){scope=d.env;changeEnv(d.env);caseQuery=''}
  })
+ const submit=$('form').querySelector('button.primary')
+ const bar=document.createElement('div')
+ bar.className='row editor-actions'
+ bar.innerHTML=btn('＋ Thêm bước',"stepAction(draft.length,'before')")+'<span class=grow></span>'+btn('Hủy','requestClose()')
+ submit.replaceWith(bar);bar.append(submit)
  draw()
+ draftBaseline=draftState()
 }
+$('modal').addEventListener('cancel',e=>{
+ if(dirtyEditor()){e.preventDefault();requestClose()}
+})
+window.addEventListener('beforeunload',e=>{
+ if(dirtyEditor()){e.preventDefault();e.returnValue=''}
+})
 const actions=['Mở','Bấm','Nhập','Chọn','Thấy','Bằng','Dữ liệu','Phím','Chờ biến mất','Chờ tải trang','Chờ chuyển trang','Chờ có thể bấm','Chờ cố định']
 function usesValue(a){return ['Nhập','Chọn','Bằng','Dữ liệu','Phím','Chờ cố định'].includes(a)}
 function changeAction(i,a){
@@ -590,6 +768,19 @@ function dragStep(event,from){
  modal.addEventListener('close',cancel)
  update();scroll()
 }
+function stepAction(i,action){
+ if(!action)return
+ if(action==='delete')draft.splice(i,1)
+ else{
+  if(draft.length>=200)return alert('Tối đa 200 bước.')
+  const next=action==='copy'?structuredClone(draft[i]):['Thấy','','']
+  if(action!=='before')i++
+  draft.splice(i,0,next)
+ }
+ draw()
+ const block=$('steps').children[i]
+ if(block)block.scrollIntoView({block:'nearest'})
+}
 function draw(){
  $('steps').innerHTML=draft.map(([a,q,v,t=''],i)=>{
   if(a==='Chờ hiển thị')a='Thấy'
@@ -598,23 +789,23 @@ function draw(){
   const noTimeout=fixed||a==='Dữ liệu'
   return `<div class=step-block><div class=step><button type=button class=step-grip title="Kéo để đổi vị trí hoặc dùng phím ↑ ↓" aria-label="Di chuyển bước ${i+1}" onpointerdown="dragStep(event,${i})" onkeydown="if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();moveStep(${i},${i}+(event.key==='ArrowUp'?-1:1))}">${i+1}</button>
    <label>Thao tác<select onchange="changeAction(${i},this.value)">${choices(actions,a)}</select></label>
-   <label>${url?'URL đích hoặc mẫu':'Đối tượng'}<input ${noTarget?'disabled':'required'} placeholder="${url?'**/home**':noTarget?'—':'Đối tượng'}" value="${esc(q)}" oninput="draft[${i}][1]=this.value;clearMatch(${i})"></label>
+   <div class=target-field><label>${url?'URL đích hoặc mẫu':'Đối tượng'}<input ${noTarget?'disabled':'required'} placeholder="${url?'**/home**':noTarget?'—':'Đối tượng'}" value="${esc(q)}" oninput="draft[${i}][1]=this.value;clearMatch(${i})"></label>${toolsForStep(a,i)}</div>
    <label>${fixed?'Số giây chờ':'Giá trị'}<input ${fixed?'type=number min=1 max=300 required':!usesValue(a)?'disabled':''} value="${usesValue(a)?esc(v):''}" oninput="draft[${i}][2]=this.value"></label>
    <label>Timeout (s)<input type=number min=1 max=300 ${noTimeout?'disabled':''} placeholder="${noTimeout?'—':base}" value="${esc(t)}" oninput="draft[${i}][3]=this.value"></label>
-   ${btn('×',`draft.splice(${i},1);draw()`,'red')}</div>
+   <select class=more aria-label="Tùy chọn bước ${i+1}" onchange="stepAction(${i},this.value);this.value=''"><option value="">⋮</option><option value=before>Chèn trước</option><option value=after>Chèn sau</option><option value=copy>Nhân bản</option><option value=delete>Xóa bước</option></select></div>
    ${url?'<small>Nhập URL đầy đủ hoặc mẫu như **/home**. Bước này chỉ đợi URL khớp.</small>':''}
-   ${toolsForStep(a,i)}</div>`
+   <div class=match id="match${i}"></div></div>`
  }).join('')
 }
 function toolsForStep(a,i){
  if(['Mở','Dữ liệu','Chờ tải trang','Chờ chuyển trang','Chờ cố định'].includes(a))return ''
- return `<div class=row style="margin:0 0 16px 30px">${btn('Chọn trên website',`inspectStep(${i},'pick')`)}${btn('Kiểm tra',`inspectStep(${i},'check')`)}<div class=grow id="match${i}"></div></div>`
+ return `<div class=step-tools><button type=button title="Chọn trên website" onclick="inspectStep(${i},'pick')">◎</button><button type=button id="check${i}" title="Kiểm tra định vị" aria-label="Kiểm tra" onclick="inspectStep(${i},'check')">⌕</button></div>`
 }
 function clearMatch(i){
  const node=$('match'+i)
  if(!node)return
- node.previousElementSibling.style.display=''
- node.className='grow'
+ if($('check'+i))$('check'+i).hidden=false
+ node.className='match'
  node.replaceChildren()
 }
 let inspector=null
@@ -643,7 +834,7 @@ async function inspectStep(i,op){
   const r=state.result
   if(!r){out.textContent=state.message;return}
   if(op==='check'){
-   out.className='grow '+(r.visible?'ok':'red')
+   out.className='match '+(r.visible?'ok':'red')
    out.textContent=r.visible?'✓ 1 đối tượng đang hiển thị':r.count===1?'1 đối tượng đang ẩn':r.count+' đối tượng khớp. Hãy chọn lại.'
    return
   }
@@ -651,7 +842,7 @@ async function inspectStep(i,op){
   draft[i][1]=list[0]
   draw()
   const node=$('match'+i)
-  node.previousElementSibling.style.display='none'
+ $('check'+i).hidden=true
   node.innerHTML='<small>✓ Mỗi lựa chọn khớp duy nhất đối tượng vừa chọn</small><select aria-label="Cách định vị">'+opts(list.map((q,j)=>({id:String(j),name:(j?'':'Đề xuất · ')+q})),'0')+'</select>'
   node.lastChild.onchange=e=>{
    draft[i][1]=list[Number(e.target.value)]
