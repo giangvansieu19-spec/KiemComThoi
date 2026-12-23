@@ -1,6 +1,8 @@
 # QA Studio trên Windows
 
-Mở Start.bat và giữ cửa sổ lệnh trong lúc làm việc. Nếu trình duyệt không tự mở, vào http://127.0.0.1:8765. Đóng cửa sổ lệnh để tắt ứng dụng. Máy khác cần Chrome, Python 3.11 trở lên và chạy `python -m pip install -r requirements.txt` một lần.
+Cài Python 3.11 trở lên và Google Chrome trên Windows. Tải đầy đủ dự án, giải nén vào thư mục có quyền ghi rồi nhấp đúp `Start.bat`. Lần đầu cần Internet để cài thư viện. Tệp khởi động tự tạo `.venv`, kiểm tra `requirements.txt` và chỉ chạy cài đặt khi cần. Không cần sao chép `.venv` từ máy khác hay kích hoạt môi trường thủ công.
+
+Giữ cửa sổ lệnh mở trong lúc làm việc. Nếu trình duyệt không tự mở, vào http://127.0.0.1:8765. Nhấn Ctrl+C để dừng. Nếu môi trường Python bị lỗi sau khi đổi máy hoặc nâng cấp Python, đổi tên `.venv` thành `.venv-old` rồi mở lại `Start.bat`. Giữ nguyên thư mục `data`.
 
 ## Thử trong 2 phút
 
