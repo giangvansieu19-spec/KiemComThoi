@@ -1,0 +1,103 @@
+# QA Studio trên Windows
+
+Mở Start.bat và giữ cửa sổ lệnh trong lúc làm việc. Nếu trình duyệt không tự mở, vào http://127.0.0.1:8765. Đóng cửa sổ lệnh để tắt ứng dụng. Máy khác cần Chrome, Python 3.11 trở lên và chạy `python -m pip install -r requirements.txt` một lần.
+
+## Thử trong 2 phút
+
+1. Vào Thực thi, chọn Thử nghiệm nội bộ rồi bấm Chạy cạnh Tạo đơn hàng mẫu. Xem Tổng quan và Lịch sử & báo cáo.
+2. Vào Ghi thao tác, bấm Bắt đầu ghi. Trong Chrome mới, nhập Lan rồi bấm Tạo đơn. Quay về ứng dụng, bấm Dừng, đợi ghi xong rồi bấm Dùng 2 bước.
+3. Đặt tên, thêm bước Thấy với đối tượng Đã tạo đơn cho Lan rồi lưu. Chạy lại. Nếu muốn thử luồng báo lỗi, đổi Lan trong bước Thấy thành tên khác. Mở Chi tiết của lần lỗi rồi chọn Tạo phiếu lỗi.
+4. Trước khi chạy hệ thống thật, tạo môi trường thử nghiệm riêng. Chỉ chạy kịch bản đã xem xét trên hệ thống được phép. Các thao tác có thể thay đổi dữ liệu. Mỗi ca mở phiên mới, nút Dừng khi chạy loạt có hiệu lực giữa các ca.
+
+## Thống kê theo dự án
+
+Chọn Quản lý dự án để tạo, đổi tên, lưu trữ, khôi phục hoặc xóa dự án. Bộ chọn dự án ở đầu trang vẫn dùng được khi làm việc ở các màn hình khác.
+
+Chọn dự án ở đầu màn hình. Dữ liệu cũ thuộc Dự án mặc định. Bạn có thể đổi tên dự án này, tạo thêm dự án rồi quay lại Kịch bản kiểm thử → Chuyển để phân loại kịch bản cũ cùng lịch sử và phiếu lỗi liên kết. Kịch bản tạo mới và nhập Excel thuộc dự án đang chọn. Chạy tất cả, lịch sử, phiếu lỗi và xuất Excel chỉ áp dụng cho dự án đó.
+
+Tổng quan tính mỗi kịch bản hiện có một lần theo kết quả gần nhất còn lưu trên các môi trường. Tỷ lệ đạt bằng số kịch bản đạt chia cho số kịch bản có kết quả. Chưa chạy gồm cả kịch bản đã bị xóa hết lịch sử. Biểu đồ 7 ngày tính mọi lượt chạy, kể cả chạy lại.
+
+## Tách Site Staging và Site Prod
+
+Mỗi kịch bản thuộc một dự án và một môi trường. Tài khoản và nguồn dữ liệu gắn với một môi trường, dùng chung giữa các dự án sử dụng chính môi trường đó. Tài liệu và chính sách tự dọn lịch sử vẫn dùng chung.
+
+1. Trong Kịch bản kiểm thử, chọn Chưa gán → Sửa → chọn môi trường → Lưu. Làm tương tự tại Nguồn dữ liệu bằng nút Gán môi trường. Các bản ghi cũ chưa gán không chạy được.
+2. Muốn giữ bản Staging, chọn Nhân bản rồi chọn Prod và xem lại bản sao. Mặc định giữ biến tài khoản, định vị, thao tác và Timeout. Giá trị nhập, lựa chọn, kết quả so sánh và chữ hiển thị cần kiểm tra được để trống. Kiểm tra lại cả URL, XPath, khóa Excel và dữ liệu trước khi lưu. Khi nhập Excel phải chọn một môi trường cho toàn bộ tệp.
+3. Mở Môi trường → Sửa và bật Production cho hệ thống thật. Tên có từ riêng Pro, Prod hoặc Production luôn yêu cầu xác nhận. Chọn môi trường trong Thực thi để lọc kịch bản, tài khoản, nguồn, kết quả gần nhất và lịch sử. Đổi môi trường xóa lựa chọn tạm thời. Chạy tất cả chỉ áp dụng cho danh sách này.
+4. Tổng quan và Lịch sử & báo cáo cho phép chọn tất cả hoặc một môi trường. Lịch sử giữ môi trường gốc kể cả khi gán lại kịch bản. Bản ghi cũ thiếu mã môi trường có thể xem ở Chưa gán.
+
+## Lưu trữ và xóa dự án
+
+Giữ ít nhất một dự án hoạt động. Khi chỉ còn một dự án, hãy tạo thêm hoặc khôi phục một dự án khác để có thể lưu trữ hoặc xóa dự án hiện tại. Các thao tác này bị khóa khi công cụ đang chạy.
+
+- Lưu trữ ẩn dự án và tạm ngừng tự dọn lịch sử của dự án đó. Chọn Đã lưu trữ → Khôi phục để sử dụng lại. Sau khi khôi phục, chính sách dọn lịch sử lại áp dụng nếu đang bật.
+- Xóa dự án yêu cầu nhập đúng tên và xóa vĩnh viễn kịch bản, lịch sử, phiếu lỗi cùng ảnh còn liên kết riêng với dự án. Dữ liệu dùng chung, ảnh đã tách khỏi log và bản sao lưu trước đây vẫn còn. Nhật ký xóa được lưu trong SQLite.
+- Tùy chọn sao lưu mặc định bật. Tệp project-*.zip nằm trong data chứa project.json và các ảnh còn liên kết, không mã hóa và chưa có chức năng nhập lại tự động. Giữ tệp ở nơi được bảo vệ. Nếu sao lưu thất bại, ứng dụng dừng trước khi xóa.
+
+## Đăng nhập qua SSO
+
+Nếu trang đăng nhập chuyển sang máy chủ khác, công cụ sẽ chặn tự điền và ghi địa chỉ máy chủ bị chặn trong kết quả mới. Xác minh địa chỉ với quản trị viên trước khi vào Môi trường → Sửa → Địa chỉ đăng nhập SSO tin cậy. Chỉ nhập dạng https://sso.example.com, kèm cổng nếu cần. Không dùng đường dẫn hoặc tham số phiên đăng nhập. Cấu hình áp dụng cho tất cả tài khoản thuộc môi trường này. Xóa nội dung ô và lưu để thu hồi quyền tự điền tại máy chủ SSO.
+
+## Quan sát từng bước
+
+Trong Thực thi → Tùy chọn, bật Xem chậm trước khi chạy. Mặc định Chrome nghỉ 2 giây trước mỗi bước và giữ trang cuối 15 giây sau mỗi kịch bản, kể cả khi lỗi. Có thể chọn từ 0,5 đến 10 giây trước mỗi bước và giữ trang tối đa 300 giây. Khi đang giữ trang, bấm Dừng ở QA Studio để kết thúc sớm và bỏ các kịch bản còn lại trong loạt.
+
+Trình duyệt ghi nhớ tùy chọn này. Tắt Xem chậm để chạy bình thường hoặc chạy ẩn. Thời gian xem thêm không tính vào thời gian thực thi trong báo cáo. Xem chậm không thay đổi Timeout và không mô phỏng gõ từng ký tự.
+
+## Chờ trang chậm
+
+Vào Cài đặt chung → Đổi thời gian chờ để đổi mặc định dùng chung cho mọi dự án. Mặc định đối tượng 30 giây, mở và tải trang 60 giây, chuyển trang 60 giây. Trong Soạn kịch bản, để trống Timeout (s) để dùng mặc định hoặc nhập số nguyên 1–300. Excel hỗ trợ cột thứ năm Timeout (giây), tệp mẫu cũ bốn cột vẫn dùng được.
+
+| Thao tác | Đối tượng | Giá trị | Khi nào tiếp tục |
+|---|---|---|---|
+| Thấy | Trang chủ | | Khi chữ hoặc phần tử xuất hiện |
+| Chờ biến mất | css=.loading | | Khi đối tượng ẩn hoặc không tồn tại, kể cả ngay từ đầu |
+| Chờ tải trang | | | Khi trang hiện tại phát sự kiện load, có thể trước khi dữ liệu tải xong |
+| Chờ chuyển trang | `**/home**` | | Khi URL khớp mẫu hoặc URL đầy đủ đã nhập |
+| Chờ có thể bấm | Lưu | | Khi có thể bấm, không thực hiện cú bấm |
+| Chờ cố định | | 5 | Sau đúng thời lượng đã đặt tính bằng giây |
+
+Ví dụ sau khi bấm ĐĂNG NHẬP, thêm Thấy với đối tượng là dòng chữ duy nhất trên trang đã đăng nhập và Timeout 60. Nếu dòng chữ xuất hiện sau 3 giây, bước tiếp theo chạy ngay. Kịch bản cũ có bước Chờ hiển thị vẫn chạy được. Với trang hiển thị dữ liệu muộn, ưu tiên chờ phần tử xác nhận dữ liệu đã sẵn sàng.
+
+## Chọn đối tượng và dùng XPath
+
+Trong Soạn kịch bản, chọn môi trường và thêm bước Thấy hoặc Bấm. Bấm Chọn trên website. Trong Chrome, di chuột để xem viền xanh rồi bấm đối tượng. Dùng F2 để tạm tắt chế độ chọn khi cần chuyển trang, sau đó nhấn F2 lần nữa. Phiên chọn giới hạn 5 phút và chỉ hỗ trợ trang chính. Khi thao tác bình thường, các thay đổi trên website có hiệu lực thật.
+
+Ô Đối tượng tự điền lựa chọn đầu tiên. Danh sách bên dưới cho phép đổi sang XPath nếu có. Ưu tiên ID ổn định hoặc XPath ngắn. Có thể dán trực tiếp `//h1[@id='kc-page-title']` cho tiêu đề hoặc `//input[@id='kc-login']` cho nút. Các ID này chỉ là ví dụ. Không lưu thông tin nhạy cảm trong định vị.
+
+Kiểm tra đếm số phần tử trên phiên mới tại URL môi trường, không chạy các bước trước và không đăng nhập. Với trang cần đăng nhập, dùng F2 trong phiên chọn để tự điều hướng. Kiểm tra lại môi trường ở màn hình Thực thi khi chạy.
+
+## Làm việc với dữ liệu
+
+Chọn Nhập Excel để tải tệp mẫu hoặc nhập dữ liệu. Nếu đã lọc một môi trường cụ thể, hộp thoại sẽ hiển thị môi trường đó làm đích. Muốn đổi đích, đóng hộp thoại và chọn lại bộ lọc.
+
+- Tạo tài khoản theo môi trường. Chức vụ và quyền mô tả quyền được cấp ở hệ thống đích. Dùng giá trị {{user}} và {{pass}} trong bước Nhập. Nếu ghi đăng nhập, thay tên người dùng đã ghi bằng {{user}}.
+- Trong Kịch bản kiểm thử, tải mẫu .xlsx. Mỗi bước một dòng, lặp tên cho các bước cùng ca. Nhập lại tạo bản mới. Định dạng ô Text để giữ số 0 đầu.
+- Trong Nguồn dữ liệu, tải mẫu .xlsx và nhập bản được phép sử dụng. Khi chạy chọn nguồn tương ứng. Bước Dữ liệu với đối tượng DH01 và giá trị Đã thanh toán kiểm tra dòng đầu tiên khớp khóa. Tệp là ảnh chụp dữ liệu tại thời điểm nhập, cần nhập lại khi dữ liệu thay đổi.
+- Tài liệu đặc tả lưu tệp gốc để tải lại. Không tự phân tích Word hay PDF.
+- Ghi thao tác hỗ trợ trường nhập, danh sách chọn và nút phổ biến trên trang chính cùng nguồn. Kiểm tra lại các bước, nhất là khi đổi trang. Với giao diện phức tạp, iframe, cửa sổ mới hoặc kéo thả, có thể cần bổ sung hỗ trợ.
+- AI tùy chọn dùng biến môi trường Windows OPENAI_API_KEY và QA_MODEL (mặc định gpt-4o-mini). Khởi động lại ứng dụng sau khi thiết lập. Trong trình soạn, nhập yêu cầu hoặc mô tả phần giao diện thay đổi. Chỉ gửi dữ liệu được phép chia sẻ với OpenAI. Duyệt đề xuất trước khi thay bước và lưu. Có thể phát sinh phí API.
+
+## Đọc kết quả và chạy lại
+
+Thực thi hiển thị 5 kết quả gần nhất của môi trường đang chọn. Chọn Xem tất cả để tìm kiếm và xuất Excel tại Lịch sử & báo cáo. Mỗi trang hiển thị 20 kết quả. Ô chọn tất cả chỉ chọn các dòng trên trang hiện tại. Xóa theo bộ lọc áp dụng trên tất cả các trang khớp bộ lọc.
+
+Mở Chi tiết để xem bước lỗi, thời gian từng bước và so sánh mong đợi với thực tế. Bấm ảnh lỗi để phóng to. Trạng thái Đạt của thao tác Bấm chỉ xác nhận thao tác thành công. Thêm bước Thấy hoặc Bằng để xác nhận kết quả nghiệp vụ. Log cũ không có thời gian từng bước.
+
+Chạy lại dùng phiên bản hiện tại của kịch bản và cấu hình được liên kết với lần chạy trước. Kiểm tra địa chỉ và tài khoản trong hộp xác nhận. Nếu thiếu thông tin, ứng dụng đưa bạn về Thực thi để tự chọn. Phiếu lỗi mới chỉ liệt kê các bước đến bước bị lỗi.
+
+## Xóa lịch sử thực thi
+
+Trong Lịch sử & báo cáo, lọc theo trạng thái, ngày hoặc tuổi kết quả. Chọn Xóa từng dòng, Xóa đã chọn hoặc Xóa theo bộ lọc. Khi bỏ lọc, Xóa tất cả áp dụng cho mọi kết quả có thể xóa. Biểu tượng khóa đánh dấu kết quả có phiếu lỗi, kể cả phiếu đã đóng. Trong lúc chạy hoặc ghi, ứng dụng khóa chức năng xóa.
+
+Xóa là vĩnh viễn và cập nhật số liệu Tổng quan. Hộp xác nhận cho phép lưu Excel của các dòng sắp xóa vào data và chọn giữ ảnh. Excel chỉ chứa tên tệp ảnh. Ảnh giữ lại sau khi xóa log và bản Excel phải được quản lý thủ công trong data. Xuất Excel lịch sử áp dụng theo dự án và môi trường, không giới hạn theo phân trang hay bộ lọc ngày.
+
+Trong Cài đặt chung → Thời gian lưu, tự động dọn mặc định tắt. Nếu bật, ứng dụng kiểm tra khi khởi động và mỗi giờ khi rảnh. Mặc định lưu kết quả 90 ngày và ảnh 30 ngày. Các lần dọn có bản ghi audit riêng trong SQLite. Ứng dụng chưa xác thực danh tính người xóa.
+
+## Lưu trữ
+
+Ứng dụng cá nhân trên máy tin cậy. Bảo vệ thư mục data gồm cơ sở dữ liệu, ảnh và tệp nhập. Mật khẩu tài khoản được mã hóa bằng Windows DPAPI theo người dùng Windows. Nội dung bước, báo cáo và ảnh có thể chứa dữ liệu rõ. Chỉ dùng dữ liệu thử. Sao lưu thư mục khi đã tắt ứng dụng. Không chia sẻ cổng ứng dụng qua mạng.
+
+Chạy `python test_flow.py` để kiểm tra với dữ liệu tạm và Chrome.
+#   K i e m C o m T h o i  
+ 
