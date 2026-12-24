@@ -84,7 +84,11 @@ class BrowserPicker(unittest.TestCase):
         self.load('<label for="email">Email</label><input id="email">'+BUTTON+BUTTON)
         self.page.evaluate("window.__qaPicker(true,'Nhập')")
         self.page.locator('label').click()
-        self.assertEqual(app.pick_element(self.page,'Nhập')['options'][0],'css=#email')
+        options=app.pick_element(self.page,'Nhập')['options']
+        self.assertIn('css=#email',options)
+        self.assertIn(options[0],('label=Email','css=#email'))
+        app.action_target(self.page,options[0],'Nhập').fill('demo@example.test')
+        self.assertEqual(self.page.locator('#email').input_value(),'demo@example.test')
         pick=app.pick_element
         def cancel(page,action):
             page.keyboard.press('Escape')

@@ -10,10 +10,12 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 from qa_evidence import SHOT_FIELDS
+from qa_steps import fixed_refs
+import qa_variables
 
 LIMIT = 256 * 1024 * 1024
-KINDS = {'projects','env','accounts','cases','sources','docs','runs','bugs','settings','audit','suites'}
-PROJECT_KINDS = ('cases','runs','bugs','suites','docs')
+KINDS = {'projects','env','accounts','cases','sources','docs','runs','bugs','settings','audit','suites','variables'}
+PROJECT_KINDS = ('cases','runs','bugs','suites','docs','variables')
 DOCUMENT_FILE = re.compile(r'[0-9a-f]{32}\.(?:docx?|pdf)')
 KEY = re.compile('[0-9a-f]{32}|default')
 MANIFEST = 'qa-studio.json'
@@ -38,6 +40,8 @@ def snapshot(con):
         value=json.loads(raw)
         if kind=='accounts':
             value.pop('secret',None)
+        if kind=='variables':
+            value=qa_variables.public(value)
         result.append([key,kind,value])
     return result
 
@@ -48,6 +52,8 @@ def validate_records(records, check_steps, check_url, check_sso, check_document_
     refs=set()
     projects={'default'}
     archived=set()
+    variable_keys=set()
+    envs={key for key,kind,_ in records if kind=='env'}
     for key,kind,v in records:
         require(kind in KINDS and key not in ids)
         ids.add(key)
@@ -78,12 +84,26 @@ def validate_records(records, check_steps, check_url, check_sso, check_document_
         elif kind=='env':
             check_url(v['url'])
             if v.get('sso'): check_sso(v['sso'])
+        elif kind=='variables':
+            qa_variables.check_name(v['name'])
+            require(v['envId'] in envs and type(v['sensitive']) is bool and isinstance(v['note'],str))
+            require('secret' not in v and ('value' not in v if v['sensitive'] else isinstance(v['value'],str)))
+            identity=(v['project'],v['envId'],v['name'])
+            require(identity not in variable_keys)
+            variable_keys.add(identity)
         elif kind=='suites':
+            require(isinstance(v.get('legacyName',''),str))
+            require(type(v.get('order',0)) is int and v.get('order',0)>=0)
+            require(v.get('priority','Trung bình') in ('Cao','Trung bình','Thấp'))
             require(KEY.fullmatch(v['envId']) and type(v['stopOnError']) is bool)
             require(isinstance(v['ids'],list) and v['ids'] and all(KEY.fullmatch(i) for i in v['ids']))
             require(len(set(v['ids']))==len(v['ids']))
         elif kind in ('cases','runs'):
             check_steps(v['steps'])
+            if kind=='cases':
+                attachments=fixed_refs(v)
+                require(not refs.intersection(attachments),'Tệp cố định phải thuộc một kịch bản.')
+                refs.update(attachments)
             if kind=='runs':
                 require(v['status'] in ('Đạt','Lỗi') and isinstance(v['date'],str))
                 require(type(v['seconds']) in (int,float) and isinstance(v['error'],str))
@@ -210,6 +230,8 @@ class Transfer:
                 con.execute('DELETE FROM items')
                 for key,kind,v in body['records']:
                     if kind in ('docs','sources') and 'file' in v: v['file']=mapping[v['file']]
+                    if kind=='cases' and v.get('fixedFiles'):
+                        v['fixedFiles']={i:mapping[ref] for i,ref in v['fixedFiles'].items()}
                     if kind=='runs':
                         for field in SHOT_FIELDS:
                             if v.get(field): v[field]=mapping[v[field]]

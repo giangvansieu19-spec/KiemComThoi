@@ -158,6 +158,26 @@ const renderSteps=new Function('document','steps',src.slice(src.indexOf('const $
  'const draft=steps,S={timeouts:{element:30,load:60,url:60}};'+
  src.slice(src.indexOf('const actions=['),src.indexOf('function clearMatch'))+';draw()')
 const panel={}
+for(const action of ['Nhập','Chọn','Bằng','Chứa']){
+ renderSteps({getElementById:()=>panel},[[action,'Field','{{ma_phan_anh}}']])
+ assert(panel.innerHTML.includes('value="ref" selected'))
+ assert(panel.innerHTML.includes('<span>ma_phan_anh</span>'))
+ renderSteps({getElementById:()=>panel},[[action,'Field','Hồ sơ {{ma_phan_anh}}']])
+ assert(panel.innerHTML.includes('value="manual" selected'))
+ assert(panel.innerHTML.includes('value="Hồ sơ {{ma_phan_anh}}"'))
+}
+renderSteps({getElementById:()=>panel},[['Bấm','OK','']])
+assert(!panel.innerHTML.includes('value-controls'))
+renderSteps({getElementById:()=>panel},[['Chứa','css=.status','OK'],['Tích','css=#approved',''],['Lưu biến','css=#code','code']])
+assert(panel.innerHTML.includes('value="Kiểm tra" selected'))
+assert(panel.innerHTML.includes('value="Chứa" selected'))
+assert(panel.innerHTML.includes('value="Tích" selected'))
+assert(panel.innerHTML.includes('Tên biến'))
+assert(panel.innerHTML.includes('label="Nâng cao"'))
+for(const action of ['Thấy','Chờ hiển thị','Bấm']){
+ renderSteps({getElementById:()=>panel},[[action,'Home',''],['Chờ chuyển trang','/home','']])
+ assert.equal(panel.innerHTML.includes('Đổi bước 1 thành Bấm'),action!=='Bấm')
+}
 renderSteps({getElementById:()=>panel},[['Bấm','css=html:nth-of-type(1) > body:nth-of-type(1)','']])
 assert(panel.innerHTML.includes('Dễ lỗi khi giao diện thay đổi'))
 assert(!panel.innerHTML.includes('Khớp duy nhất'))
@@ -211,11 +231,15 @@ return (async ()=>{
  logPage=3
  assert(logPanel().includes('Login'))
  filterLog.name='login'
- assert(logPanel().includes('Trang 1/1'))
+ const singlePage=logPanel()
+ assert(singlePage.includes('1 kết quả')&&!singlePage.includes('Trang 1/1'))
+ assert.equal(logPage,1)
  assert.deepEqual(filteredIds,['40'])
  let html
  const oldDropdown=explainRun({failedStep:1,steps:[['Chọn','role=option|Cây xanh','Cây xanh']],error:'Bước 1 · Locator.select_option: Error: Element is not a <select> element'})
  assert(oldDropdown.help.includes('Angular Material'))
+ const navigation=explainRun({failedStep:2,steps:[['Thấy','Home',''],['Chờ chuyển trang','/home','']],error:'Bước 2 · Page.wait_for_url: Timeout 30000ms exceeded.'})
+ assert(navigation.help.includes('Bấm'))
  const evidence={shot:'marked.png',originalShot:'original.png',markKind:'dropdown'}
  assert(failurePhoto(evidence).includes('src="/marked.png"'))
  assert(failurePhoto(evidence,false).includes('Ảnh đính kèm'))
@@ -226,12 +250,15 @@ return (async ()=>{
  send=async()=>({run:r})
  popup=(title,body)=>html=body
  await detail('40')
- assert(html.includes('33 ms')&&html.includes('Thực tế — 41')&&html.includes('Chưa chạy 1'))
+ assert(html.includes('33 ms')&&html.includes('Thực tế — 41')&&html.includes('NOT RUN 1'))
+ assert(html.includes('>FAIL<')&&html.includes('>NOT RUN<'))
+ assert(badge('Đang chạy').includes('>RUNNING<'))
+ assert.strictEqual(flowSummary('Lỗi · Đạt 1/3 · Lỗi 1 · Chưa chạy 1'),'FAIL · PASS 1/3 · FAIL 1 · NOT RUN 1')
  assert(!bugText(r).includes('Skipped'))
  delete r.metrics
  delete r.failedStep
  await detail('40')
- assert(html.includes('Log cũ')&&html.includes('Chưa chạy 1'))
+ assert(html.includes('Log cũ')&&html.includes('NOT RUN 1'))
  S.cases=[{id:'a'},{id:'b'},{id:'c'}]
  S.runs=['Đạt','Lỗi','Lỗi'].map((status,i)=>({status,case:i===2?'b':'a',date:'2026-12-22'}))
  const dash=dashboard()
@@ -243,6 +270,7 @@ return (async ()=>{
  S.sources=[{envId:'s',name:'stage data'}]
  S.cases=[{id:'demo',envId:'s'},{id:'live',envId:'p'},{id:'legacy'}]
  S.runs=[{case:'live',status:'Đạt',envId:'s',date:'2026-11-22'}]
+ assert(dashboard().includes('0/0 kịch bản đã chạy'))
  S.suites=[{id:'one',name:'Stage flow',envId:'s',ids:['demo']},{id:'two',name:'Prod flow',envId:'p',ids:['live']}]
  S.cases[0].steps=[];S.cases[1].steps=[]
  changeEnv('s')
@@ -257,6 +285,23 @@ return (async ()=>{
  editFlow({ids:['a','b','c']})
  reorderFlow(2,0)
  assert.deepEqual(flowDraft.ids,['c','a','b'])
+ S.suites.push({id:'three',name:'Urgent',envId:'p',ids:['live'],order:2,priority:'Cao'},
+               {id:'four',name:'Other',envId:'p',ids:['live'],order:1,priority:'Thấp'})
+ assert.deepEqual(flowList().map(f=>f.id),['two','four','three'])
+ priorityFilter='Cao'
+ assert.deepEqual(visibleFlows().map(f=>f.id),['three'])
+ priorityFilter=''
+ flowSearch='r'
+ assert.deepEqual(visibleFlows().map(f=>f.id),['two','four','three'])
+ flowSearch='o'
+ assert.deepEqual(orderedFlowIds(0,1),['four','two','three'])
+ S.runs.push({batch:'old',flowName:'Earlier',envId:'p',flowResult:'Đạt · Đạt 1/1'})
+ const renamed={id:'two',name:'Prod flow',legacyName:'Earlier'}
+ assert.equal(flowRuns([renamed]).get('two').length,1)
+ assert.equal(flowRuns([{id:'new',name:'Earlier',legacyName:''}]).get('new').length,0)
+ S.runs.pop()
+ flowSearch=''
+ flowSelection.add('three')
  render=previousRender
  selected.add('demo')
  changeEnv('p')

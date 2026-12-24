@@ -92,6 +92,14 @@
   const path=e.composedPath?.()||[e.target]
   if(matches)return path.find(node=>matches.has(node))
   const node=path[0]
+  if(['Tích','Bỏ tích','Đã tích chọn','Tải tệp lên'].includes(action)){
+   const selector=action==='Tải tệp lên'?'input[type=file]':'input[type=checkbox],input[type=radio]'
+   const input=node.closest(selector)||node.closest('label')?.control
+   if(input?.matches(selector))return input
+   const group=node.closest('mat-checkbox,mat-radio-button,[role=checkbox],[role=radio]')
+   const inputs=group?.querySelectorAll(selector)
+   if(inputs?.length===1)return inputs[0]
+  }
   if(action==='Chọn'){
    const option=node.closest('mat-option,[role=option],mat-select,select,[role=combobox]')
    if(option)return option
@@ -197,7 +205,8 @@
   }
   for(const {key,selector,predicate} of own){
    const test=key.startsWith('data-'),id=key==='id'
-   add(test?1:id||route(key)?2:key==='formcontrolname'?4:7,'css='+(test||id?'':tag)+selector)
+   const stableRoute=route(key)||(id&&tag==='input'&&e.type==='submit')
+   add(test?1:stableRoute?2:id?4:key==='formcontrolname'?5:7,'css='+(test||id?'':tag)+selector)
    if(predicate)add(10,'xpath=//'+tag+predicate)
   }
   const role=e.getAttribute('role')||({button:'button',a:'link',h1:'heading',h2:'heading',h3:'heading',h4:'heading',h5:'heading',h6:'heading'})[tag]||
@@ -218,7 +227,7 @@
   }
   const name=aria||text||(role==='button'&&tag==='input'?e.value:'')
   if(role&&name&&name.length<=120)add(3,'role='+role+'|'+name)
-  if(label&&label.length<=120)add(5,'label='+label)
+  if(label&&label.length<=120)add(3.5,'label='+label)
   if(e.placeholder)add(6,'hint='+e.placeholder)
   // A menu caption may be a text node beside an icon and a changing counter.
   const captions=new Set()

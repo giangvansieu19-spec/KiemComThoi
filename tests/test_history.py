@@ -193,7 +193,7 @@ class HistoryTest(unittest.TestCase):
             return app.run_batch(self.browser,data,(self.env,{},{}))
 
     def test_shared_session(self):
-        self.assertIn('Đạt 3/3',self.batch())
+        self.assertIn('PASS 3/3',self.batch())
         self.browser.new_context.assert_called_once()
         self.browser.new_context.return_value.new_page.assert_called_once()
         self.browser.new_context.return_value.close.assert_called_once()
@@ -207,7 +207,8 @@ class HistoryTest(unittest.TestCase):
         sheet=app.openpyxl.load_workbook(io.BytesIO(app.excel('runs'))).active
         self.assertEqual(sheet['I2'].value,'Test')
         self.assertEqual(sheet['J2'].value,3)
-        self.assertEqual(sheet['K2'].value,runs[0]['flowResult'])
+        self.assertEqual(sheet['E2'].value,'PASS')
+        self.assertEqual(sheet['K2'].value,'PASS · PASS 3/3 · FAIL 0 · NOT RUN 0')
 
     def test_independent_sessions(self):
         self.assertIsNone(self.batch(flow=False))
@@ -217,10 +218,54 @@ class HistoryTest(unittest.TestCase):
 
     def test_flow_failure(self):
         self.page.goto.side_effect=ValueError('offline')
-        self.assertIn('Chưa chạy 2',self.batch())
+        self.assertIn('NOT RUN 2',self.batch())
         self.assertEqual(len(app.rows('runs')),1)
-        self.assertIn('Đạt 2/3 · Lỗi 1',self.batch(halt=False))
+        self.assertIn('PASS 2/3 · FAIL 1',self.batch(halt=False))
         self.assertEqual(self.browser.new_context.return_value.close.call_count,2)
+
+    def test_ordered_suite_execution(self):
+        ids=[app.put('cases',dict(name=name,envId='demo',steps=[['Thấy',name,'']]))['id']
+             for name in ('Login','Inbox')]
+        def create(name,priority,cases):
+            return app.api(dict(op='saveSuite',env='demo',name=name,ids=cases,priority=priority))['id']
+        a=create('A','Cao',ids[:1])
+        b=create('B','Thấp',ids)
+        order=dict(op='orderSuites',env='demo',ids=[b,a])
+        app.api(order)
+        app.api(dict(op='saveSuite',env='demo',id=a,name='A2',ids=ids[:1],priority='Trung bình'))
+        self.assertEqual([s['id'] for s in app.ordered_suites('default','demo')],[b,a])
+        for bad in ([a],[a,a],[a,'invalid']):
+            with self.assertRaises(ValueError): app.api(dict(order,ids=bad))
+        with self.assertRaises(ValueError): create('C','invalid',ids)
+        data=dict(env='demo',suiteIds=[a,b],ids=ids+ids[:1])
+        app.prepare_run(data,'default')
+        self.assertEqual([s['name'] for s in data['suiteQueue']],['B','A2'])
+        self.page.goto.side_effect=[ValueError('offline'),None]
+        with patch.object(app,'stop',app.threading.Event()):
+            summary=app.run_suites(self.browser,data,(self.env,{},{}))
+        self.assertIn('PASS 1/2',summary)
+        self.assertEqual(self.browser.new_context.call_count,2)
+        self.assertEqual(self.browser.new_context.return_value.close.call_count,2)
+        self.assertEqual(app.job['skipped'],1)
+        self.assertEqual(app.job['completed'],3)
+        runs=app.rows('runs')[::-1]
+        self.assertEqual([(r['suiteId'],r['flowStatus']) for r in runs],[(b,'Lỗi'),(a,'Đạt')])
+        self.assertNotEqual(runs[0]['batch'],runs[1]['batch'])
+
+    def test_suite_queue_scope_and_variables(self):
+        suites=[]
+        ids=[]
+        for name,step in [('Store',['Lưu biến','Code','id']),('Use',['Nhập','Search','{{id}}'])]:
+            key=app.put('cases',dict(name=name,envId='demo',steps=[step]))['id']
+            ids.append(key)
+            suites.append(app.api(dict(op='saveSuite',name=name,env='demo',ids=[key]))['id'])
+        request=dict(env='demo',suiteIds=suites,ids=ids)
+        with self.assertRaisesRegex(ValueError,'cần biến id'): app.prepare_run(dict(request),'default')
+        other=app.put('env',dict(name='Other',url='https://other.example'))
+        with self.assertRaises(ValueError): app.prepare_run(dict(request,env=other['id']),'default')
+        with self.assertRaises(ValueError): app.prepare_run(dict(request),app.uid())
+        with self.assertRaises(ValueError): app.prepare_run(dict(request,ids=ids[::-1]),'default')
+        with self.assertRaises(ValueError): app.prepare_run(dict(request,suiteIds=suites[:1]*2),'default')
 
     def test_saved_suite_scope(self):
         case=app.put('cases',dict(name='Login',envId='demo',steps=[]))
@@ -327,6 +372,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(app.rows('runs')[0]['steps'][0][1],'Hello')
 
     def test_partial(self):
+        app.put('settings',dict(id='timeouts',element=1,load=30,url=30))
         self.page.get_by_text.return_value.evaluate.return_value='41'
         run=self.execute()
         metrics=run['metrics']
@@ -342,6 +388,96 @@ class HistoryTest(unittest.TestCase):
         run=self.execute()
         self.assertTrue(all(x['status']=='Đạt' for x in run['metrics']))
         self.assertEqual(run['envId'],'demo')
+
+    def test_flow_variables(self):
+        page=self.page
+        page.get_by_text.return_value.evaluate.side_effect=['','PA-10']
+        variables={}
+        def run(steps,scope=None):
+            case=dict(id='v',name='Variables',steps=app.validate(steps))
+            return app.run_case(self.browser,case,(self.env,{},{}),variables=scope)
+        first=run([['Lưu biến','Code','code']],variables)
+        self.assertEqual(first['status'],'Đạt')
+        self.assertNotIn('PA-10',str(first))
+        steps=[['Nhập','css=#q','Tìm {{code}}']]
+        self.assertEqual(run(steps,variables)['status'],'Đạt')
+        page.locator.return_value.fill.assert_called_once_with('Tìm PA-10')
+        self.assertEqual(run(steps)['failureGroup'],'Lỗi cấu hình')
+        page.locator.return_value.fill.assert_called_once()
+        self.assertEqual(steps[0][2],'Tìm {{code}}')
+        for key in ('pass','user','two words',''):
+            with self.assertRaises(ValueError): app.validate([['Lưu biến','Code',key]])
+
+    def test_variables_require_ordered_flow(self):
+        ids=[]
+        for action in [['Lưu biến','Code','code'],['Nhập','css=#q','{{code}}']]:
+            ids.append(app.put('cases',dict(name='Test',envId='demo',steps=[action]))['id'])
+        data=dict(env='demo',ids=ids)
+        with self.assertRaisesRegex(ValueError,'cần biến code'): app.check_run(data,'default')
+        data['flow']=dict(name='Test',stopOnError=True)
+        app.check_run(data,'default')
+        self.page.get_by_text.return_value.evaluate.return_value='PA-25'
+        self.assertIn('PASS 2/2',app.run_batch(self.browser,data,(self.env,{},{})))
+        self.page.locator.return_value.fill.assert_called_once_with('PA-25')
+        ids.reverse()
+        with self.assertRaisesRegex(ValueError,'cần biến code'): app.check_run(data,'default')
+
+    def test_new_checks(self):
+        loc=self.page.locator.return_value
+        loc.evaluate.side_effect=['Đang xử lý','Hoàn tất','Đã lưu thành công','Bật','Khóa','Đã tích']
+        loc.count.return_value=2
+        steps=[[a,'css=.item',v] for a,v in [('Bằng','Hoàn tất'),('Chứa','thành công'),
+               ('Được bật',''),('Bị vô hiệu hóa',''),('Đã tích chọn',''),('Số lượng','2')]]
+        case=dict(id='c',name='Check',steps=app.validate(steps))
+        run=app.run_case(self.browser,case,(self.env,{},{}))
+        self.assertEqual(run['status'],'Đạt',run['error'])
+        self.assertEqual(run['metrics'][-1]['actual'],'2')
+        self.assertEqual(run['metrics'][1]['actual'],'Đã lưu thành công')
+        content=app.base64.b64encode(app.excel('cases',[case]))
+        app.api(dict(op='upload',kind='cases',env='demo',name='checks.xlsx',content=content))
+        self.assertEqual(app.rows('cases')[0]['steps'],steps)
+        loc.click.assert_not_called()
+        with self.assertRaises(ValueError): app.validate([['Chứa','Code',' ']])
+        with self.assertRaises(ValueError): app.validate([['Số lượng','Code','-1']])
+
+    def test_upload_buffer(self):
+        files=app.steps_api.attachments([dict(key='doc',name='test.txt',content='YWJj')])
+        self.assertEqual(files['doc']['buffer'],b'abc')
+        case=dict(id='u',name='Upload',steps=[['Tải tệp lên','css=#file','doc']])
+        self.page.url='https://other.example/'
+        run=app.run_case(self.browser,case,(self.env,{},{}),files=files)
+        self.assertEqual(run['failureGroup'],'Lỗi cấu hình')
+        self.page.locator.return_value.set_input_files.assert_not_called()
+        self.page.url=self.env['url']
+        run=app.run_case(self.browser,case,(self.env,{},{}),files=files)
+        self.assertEqual(run['status'],'Đạt')
+        self.page.locator.return_value.set_input_files.assert_called_once_with(files['doc'])
+        self.assertNotIn('YWJj',str(run))
+        with self.assertRaises(ValueError):
+            app.steps_api.attachments([dict(key='doc',name='../test.txt',content='YWJj')])
+
+    def test_relative_url(self):
+        base='https://staging.example/demo'
+        path='/vi/tiep-nhan-phan-anh'
+        target,match=app.url_wait_target(base,path)
+        self.assertEqual(target,'https://staging.example'+path)
+        self.assertTrue(match(target+'/?id=1#tab'))
+        for other in (target+'-khac',target+'/detail','https://prod.example'+path,'about:blank'):
+            self.assertFalse(match(other))
+        _,specific=app.url_wait_target(base,path+'?page=2#tab')
+        self.assertTrue(specific(target+'?page=2#tab'))
+        self.assertFalse(specific(target+'?page=1#tab'))
+        self.assertFalse(specific(target+'?page=2#other'))
+        self.assertEqual(app.url_wait_target(base,target),(target,target))
+
+    def test_url_failure_comparison(self):
+        case=dict(id='sample',name='Go',steps=[['Chờ chuyển trang','/home','']])
+        self.page.url='http://localhost/login?code=private#private'
+        self.page.wait_for_url.side_effect=RuntimeError('Timeout 30000ms '+self.page.url)
+        run=app.run_case(self.browser,case,(self.env,{},{}))
+        self.assertEqual(run['metrics'][0]['expected'],'http://localhost/home')
+        self.assertEqual(run['metrics'][0]['actual'],'http://localhost/login?…#…')
+        self.assertNotIn('private',run['error'])
 
     def test_no_stale_frame_on_navigation_error(self):
         case=dict(id='sample',name='Go',steps=[['Bấm','Save',''],['Chờ chuyển trang','**/done','']])
@@ -408,6 +544,7 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaises(ValueError): app.api(dict(op='deleteProject',project=pid))
 
     def test_project_scope(self):
+        self.page.get_by_text.return_value.evaluate.return_value='42'
         app.put('cases',dict(id='sample',name='Demo',steps=[['Thấy','Title','']]))
         app.api(dict(op='project',rename=True,name='A'))
         pid=app.api(dict(op='project',name='B'))['id']

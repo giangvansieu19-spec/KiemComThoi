@@ -35,6 +35,73 @@ class BackupTests(unittest.TestCase):
     def restore(self):
         return app.backup_request('restore',self.raw,self.info['token'])
 
+    def test_legacy_suite_order_after_restore(self):
+        env=app.rows('env')[0]['id']
+        key=app.put('cases',dict(name='Demo',envId=env,steps=[['Thấy','OK','']]))['id']
+        older=app.put('suites',dict(name='Legacy',ids=[key],envId=env,stopOnError=True))
+        latest=app.put('suites',dict(name='Recent',ids=[key],envId=env,stopOnError=True))
+        app.api(dict(op='saveSuite',id=older['id'],env=env,name='Renamed',ids=[key],priority='Cao'))
+        self.assertEqual([s['name'] for s in app.ordered_suites('default',env)],['Recent','Renamed'])
+        app.api(dict(op='orderSuites',ids=[older['id'],latest['id']],env=env))
+        self.raw=app.backup_request('export')
+        self.info=app.backup_request('preview',self.raw)
+        self.restore()
+        suites=app.ordered_suites('default',env)
+        self.assertEqual([s['name'] for s in suites],['Renamed','Recent'])
+        self.assertEqual(suites[0]['priority'],'Cao')
+        self.assertEqual(suites[0]['legacyName'],'Legacy')
+
+    def test_fixed_files_lifecycle(self):
+        env=app.rows('env')[0]['id']
+        request=dict(op='save',kind='cases',name='Upload',env=env,
+                     steps=[['Tải tệp lên','css=#doc','test.txt']],
+                     fixedFiles={'0':dict(content='YWJj')})
+        key=app.api(request)['id']
+        case=app.get('cases',key)
+        ref=case['fixedFiles']['0']
+        self.assertEqual((app.DATA/ref).read_bytes(),b'abc')
+        self.assertNotIn('YWJj',str(app.api(dict(op='state'))))
+        app.check_run(dict(env=env,ids=[key]),'default')
+        request['fixedFiles']={'0':dict(ref=ref)}
+        with self.assertRaises(ValueError): app.api(request)
+        other=app.put('env',dict(name='Other',url='https://other.example'))
+        with self.assertRaises(ValueError): app.api(dict(request,id=key,env=other['id']))
+        request.update(id=key,steps=[['Thấy','Ready',''],*case['steps']],fixedFiles={'1':dict(ref=ref)})
+        app.api(request)
+        self.assertEqual(app.get('cases',key)['fixedFiles'],{'1':ref})
+        revision=app.get('cases',key)['fileRevision']
+        app.api(request)
+        self.assertEqual(app.get('cases',key)['fileRevision'],revision)
+        self.raw=app.backup_request('export')
+        self.info=app.backup_request('preview',self.raw)
+        app.api(dict(request,fixedFiles={'1':dict(content='ZGVm')}))
+        self.assertNotEqual(app.get('cases',key)['fileRevision'],revision)
+        self.assertFalse((app.DATA/ref).exists())
+        replaced=app.get('cases',key)['fixedFiles']['1']
+        self.assertEqual((app.DATA/replaced).read_bytes(),b'def')
+        self.restore()
+        restored=app.get('cases',key)['fixedFiles']['1']
+        self.assertNotEqual(restored,ref)
+        self.assertEqual((app.DATA/restored).read_bytes(),b'abc')
+        app.api(dict(op='delete',kind='cases',id=key))
+        self.assertFalse((app.DATA/restored).exists())
+
+    def test_fixed_files_and_prompt(self):
+        env=app.rows('env')[0]['id']
+        request=dict(op='save',kind='cases',name='Mixed',env=env,
+                     steps=[['Tải tệp lên','css=#a','test.txt'],['Tải tệp lên','css=#b','test.txt']],
+                     fixedFiles={'0':dict(content='YWJj')})
+        key=app.api(request)['id']
+        data=dict(env=env,ids=[key])
+        with self.assertRaisesRegex(ValueError,'Chưa chọn tệp'): app.check_run(data,'default')
+        data['files']={'test.txt':{}}
+        app.check_run(data,'default')
+        ref=app.get('cases',key)['fixedFiles']['0']
+        (app.DATA/ref).unlink()
+        with self.assertRaisesRegex(ValueError,'Thiếu tệp cố định'): app.check_run(data,'default')
+        app.api(dict(request,id=key,fixedFiles={}))
+        self.assertNotIn('fixedFiles',app.get('cases',key))
+
     def test_document_link_scope_and_restore(self):
         pid=self.extra['id']
         request=dict(op='save',project=pid,kind='docs',name='Hướng dẫn',

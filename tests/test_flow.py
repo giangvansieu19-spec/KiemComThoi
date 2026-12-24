@@ -3,30 +3,36 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import sqlite3, io, openpyxl
 def test():
-    app.HOST='127.0.0.1:18765'
-    app.URL='http://'+app.HOST
     with tempfile.TemporaryDirectory() as t:
         app.DATA=Path(t)
         con=app.db()
         con.execute('CREATE TABLE items(id TEXT PRIMARY KEY,k TEXT,v TEXT)')
         con.close()
+        server=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler)
+        app.HOST=f'127.0.0.1:{server.server_port}'
+        app.URL='http://'+app.HOST
         env=app.put('env',dict(name='Demo',url=app.URL+'/demo'))
         for text in ['Sai','Đã tạo đơn cho Minh Anh']:
-            app.put('cases',dict(envId=env['id'],name=text,steps=[['Nhập','label=Khách hàng','Minh Anh'],['Bấm','Tạo đơn',''],['Thấy',text,'']]))
-        server=app.ThreadingHTTPServer(('127.0.0.1',18765),app.Handler)
+            app.put('cases',dict(envId=env['id'],name=text,steps=[['Nhập','label=Khách hàng','Minh Anh'],['Bấm','Tạo đơn',''],['Thấy',text,'','3']]))
         threading.Thread(target=server.serve_forever,daemon=True).start()
         with sync_playwright() as p:
             b=p.chromium.launch(channel='chrome')
             page=b.new_page()
-            page.on('pageerror',lambda e: print('JS',e))
-            page.on('dialog',lambda d:(print(d.message),d.dismiss()))
+            page.set_default_timeout(8000)
+            page.on('pageerror',lambda e: print('JS',ascii(e)))
+            page.on('dialog',lambda d:(print(ascii(d.message)),d.dismiss()))
             page.goto(app.URL)
             def click(s): page.get_by_role('button',name=s,exact=True).first.click(timeout=6000)
             click('Thực thi')
-            page.locator('#runGroup').select_option('all')
-            click('▶ Chạy')
+            page.get_by_label('Chọn tất cả kịch bản hiển thị').check()
+            page.locator('#caseSearch').fill('Sai')
+            assert '1 mục đã chọn đang ẩn' in page.locator('.batch-bar').inner_text()
+            assert page.locator('#caseTable .primary').inner_text()=='▶ Chạy đã chọn (1)'
+            page.locator('#caseSearch').fill('')
+            page.evaluate('config.hidden=true;watch=false')
+            click('▶ Chạy đã chọn (2)')
             page.wait_for_function("S.runs.length===2&&!S.job.busy",timeout=50000)
-            print([(r['status'],r['error'][:100]) for r in app.rows('runs')])
+            print(ascii([(r['status'],r['error'][:100]) for r in app.rows('runs')]))
             assert {r['status'] for r in app.rows('runs')}=={'Đạt','Lỗi'}
             click('Chi tiết')
             click('Tạo phiếu lỗi')
@@ -60,9 +66,10 @@ def test():
             assert page.locator('.step').count()==3
             page.locator('.step input').first.fill("//button")
             click('Kiểm tra')
-            page.locator('#match0').get_by_text('1 đối tượng đang hiển thị').wait_for(timeout=12000)
+            page.locator('#match0').get_by_text('Khớp duy nhất').wait_for(timeout=12000)
             click('Lưu')
             page.wait_for_selector('dialog',state='hidden')
+            page.evaluate('endEditor()')
             page.goto(app.URL+'/demo')
             steps=[]
             page.expose_function('qaCapture',lambda s:steps.append(s))
@@ -70,7 +77,7 @@ def test():
             page.locator('input').fill('An')
             click('Tạo đơn')
             page.wait_for_timeout(300)
-            print(steps)
+            print(ascii(steps))
             assert len(steps)==2
             login=b.new_page()
             login.route('**/login',lambda route:route.fulfill(content_type='text/html; charset=utf-8',
@@ -87,7 +94,9 @@ def test():
             login.evaluate("document.querySelector('h1').textContent='Sau đăng nhập'")
             login.evaluate('window.__qaPicker(true)')
             login.locator('h1').click()
-            assert app.pick_element(login)['options'][0]=='css=#kc-page-title'
+            titles=app.pick_element(login)['options']
+            assert 'css=#kc-page-title' in titles
+            assert app.target(login,titles[0]).get_attribute('id')=='kc-page-title'
             assert app.inspect_page(login,env,dict(op='check',query='Sau đăng nhập'),False)['visible']
             page.goto(app.URL)
             first=app.put('cases',dict(envId=env['id'],name='Tạo',steps=[
@@ -97,12 +106,14 @@ def test():
             page.reload()
             click('Thực thi')
             click('Chạy theo luồng')
+            page.evaluate('config.hidden=true;watch=false')
+            click('＋ Tạo luồng')
             page.locator('#flowName').fill('Giữ trang')
             for case in (first,second):
                 page.get_by_label('Thêm kịch bản',exact=True).select_option(case['id'])
             click('Lưu luồng')
-            page.wait_for_function('!!flowDraft.id')
-            click('▶ Chạy luồng (2)')
+            page.locator('.flowTitle').wait_for()
+            page.get_by_label('Chạy Giữ trang',exact=True).click()
             page.wait_for_function("S.runs.filter(r=>r.batch).length===2&&!S.job.busy",timeout=50000)
             assert all('Đạt 2/2' in r['flowResult'] for r in app.rows('runs') if r.get('batch'))
             b.close()
