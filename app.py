@@ -1,11 +1,13 @@
 import base64, ctypes as c, io, json, os, sqlite3, threading, time, uuid, webbrowser
 from pathlib import Path
-import re, zipfile, hashlib
-from urllib.parse import urljoin, urlsplit, parse_qs
+import re, zipfile, hashlib, queue
+from urllib.parse import urljoin, urlsplit, parse_qs, quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 import openpyxl, requests
 import qa_backup
+from qa_evidence import capture, shot_files
+from qa_backup import PROJECT_KINDS, DOCUMENT_FILE
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parent
@@ -155,6 +157,54 @@ def target(page,q):
     if q.startswith('label='): return page.get_by_label(q[6:],exact=True)
     if q.startswith('hint='): return page.get_by_placeholder(q[5:],exact=True)
     return page.get_by_text(q,exact=True)
+
+def visible_only(page,loc):
+    # Older Playwright releases support intersection but not filter(visible=...).
+    try: return loc.filter(visible=True)
+    except TypeError: return loc.and_(page.locator('css=:visible'))
+
+def action_target(page,query,action):
+    loc=target(page,query)
+    return loc if action=='Chờ biến mất' else visible_only(page,loc)
+
+def choose_option(page,loc,value,timeout):
+    deadline=time.monotonic()+timeout
+    def remaining():
+        return max(1,round((deadline-time.monotonic())*1000))
+    kind=loc.evaluate("""node => {
+        if (node.localName==='select') return 'native'
+        if (node.matches('mat-option,[role="option"]')) return 'option'
+        if (node.matches('mat-select,[role="combobox"]')) return 'trigger'
+        return 'unsupported'
+    }""",timeout=remaining())
+    if kind=='native':
+        loc.select_option(value=value,timeout=remaining())
+        return
+    name=' '.join(value.split())
+    if kind=='option':
+        # A preceding step has already opened the overlay. Never toggle it again.
+        if name:
+            exact=page.get_by_role('option',name=name,exact=True)
+            loc=loc.and_(exact)
+            if not loc.count():
+                raise ValueError('Chọn mục · Giá trị không khớp tên mục đã chọn.')
+        loc.click(timeout=remaining())
+        return
+    if kind!='trigger':
+        raise ValueError('Chọn mục · Đối tượng không phải danh sách hoặc mục lựa chọn.')
+    if not name:
+        raise ValueError('Chọn mục · Hãy nhập tên mục cần chọn vào ô Giá trị.')
+    if loc.get_attribute('aria-expanded',timeout=remaining())!='true':
+        loc.click(timeout=remaining())
+    panel_id=loc.evaluate("e=>e.getAttribute('aria-controls') || e.getAttribute('aria-owns') || ''",
+                          timeout=remaining())
+    if panel_id and len(panel_id.split())==1:
+        panel=page.locator('css=[id='+json.dumps(panel_id,ensure_ascii=False)+']')
+    else:
+        panel=visible_only(page,page.get_by_role('listbox'))
+    panel.wait_for(state='visible',timeout=remaining())
+    panel.get_by_role('option',name=name,exact=True).click(timeout=remaining())
+
 def read_source(source,key):
     if not source: raise ValueError('Chưa chọn nguồn dữ liệu')
     book=openpyxl.load_workbook(DATA/source['file'],read_only=True,data_only=True)
@@ -171,12 +221,12 @@ def playback_options(data):
         raise ValueError('Thời gian xem chậm không hợp lệ')
     return delay,hold
 
-def run_case(browser,case,config,playback=(0,0)):
+def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None):
     delay,hold=playback
     paused=0
     env,acc,source=config
-    ctx=browser.new_context()
-    page=ctx.new_page()
+    ctx=browser.new_context() if shared_page is None else None
+    page=ctx.new_page() if ctx else shared_page
     settings=wait_settings()
     page.set_default_timeout(settings['load']*1000)
     t=time.monotonic()
@@ -192,9 +242,14 @@ def run_case(browser,case,config,playback=(0,0)):
     def clean(value):
         return (value.replace(pwd,'***') if pwd else value)[:500]
     n=0
+    loc=None
+    a=q=''
     try:
-        page.goto(env['url'],wait_until='domcontentloaded')
+        if flow: result.update(flow)
+        if not flow or flow['position']==1:
+            page.goto(env['url'],wait_until='domcontentloaded')
         for n,step in enumerate(case['steps'],1):
+            loc=None
             job.update(step=n,stepCount=len(case['steps']))
             a,q,v=step[:3]
             if delay:
@@ -228,7 +283,7 @@ def run_case(browser,case,config,playback=(0,0)):
                     metric['actual']=clean(actual)
                     if actual!=v: raise ValueError(f'{q} dự kiến {v}, thực tế {actual}')
                     continue
-                loc=target(page,q)
+                loc=action_target(page,q,a)
                 if a=='Bấm': loc.click()
                 elif a=='Nhập':
                     if v in ('{{user}}','{{pass}}'):
@@ -236,7 +291,7 @@ def run_case(browser,case,config,playback=(0,0)):
                         if not acc: raise ValueError('Chưa chọn tài khoản cho môi trường này')
                         fill_account(loc,env,pwd if v=='{{pass}}' else acc['user'])
                     else: loc.fill(v)
-                elif a=='Chọn': loc.select_option(value=v)
+                elif a=='Chọn': choose_option(page,loc,v,metric['timeout'])
                 elif a=='Phím': loc.press(v)
                 elif a in ('Thấy','Chờ hiển thị'): loc.wait_for()
                 elif a=='Chờ biến mất': loc.wait_for(state='hidden')
@@ -266,53 +321,203 @@ def run_case(browser,case,config,playback=(0,0)):
             elif not metric['actual'] and not msg.startswith('Dự kiến '):
                 metric['actual']='Không hoàn tất'
         result.update(failedStep=n,status='Lỗi',error=f'Bước {n} · '+msg)
-        try:
-            shot=uid()+'.png'
-            page.screenshot(path=DATA/shot,mask=[page.locator('input[type=password]')],timeout=4000)
-            result['shot']=shot
-        except Exception: pass
+        result.update(capture(page,DATA,loc,a,q,n))
     finally:
         result['seconds']=round(time.monotonic()-t-paused,2)
         put('runs',result)
         if hold and not stop.is_set():
             job['message']=f"{case['name']} · {result['status']} · Giữ Chrome {hold} giây"
             stop.wait(hold)
-        ctx.close()
+        if ctx: ctx.close()
+    return result
 
-def inspect_page(page,env,data):
+def inspect_page(page,env,data,initial=True):
     page.set_default_timeout(wait_settings()['load']*1000)
     picking=data['op']=='pick'
-    if picking: page.add_init_script(path=WEB/'picker.js')
-    page.goto(env['url'],wait_until='domcontentloaded')
+    if initial:
+        page.add_init_script(path=WEB/'picker.js')
+        page.goto(env['url'],wait_until='domcontentloaded')
+    action=data.get('action','Thấy')
     if not picking:
         loc=target(page,data['query'])
         for _ in range(30):
             if stop.is_set() or loc.count(): break
             page.wait_for_timeout(200)
         count=loc.count()
-        visible=count==1 and loc.is_visible()
-        return dict(count=count,visible=visible)
-    job['message']='Chọn đối tượng trên Chrome · F2 để bật hoặc tắt chế độ chọn'
+        if count<=1:
+            return dict(count=count,visible=count==1 and loc.is_visible())
+        shown=visible_only(page,loc)
+        visible_count=shown.count()
+        if visible_count<=1 or action=='Chờ biến mất':
+            return dict(count=count,visibleCount=visible_count,
+                        visible=visible_count==1 and action!='Chờ biến mất')
+        if visible_count>100:
+            raise ValueError(f'Có {visible_count} phần tử đang hiện. Dùng nút ◎ để chọn chính xác hơn.')
+    page.bring_to_front()
+    try:
+        if picking:
+            page.evaluate('action=>window.__qaPicker(true,action)',action)
+            job['message']='Bấm để chọn · F2 để đăng nhập hoặc thao tác trên trang'
+        else:
+            marked=shown.evaluate_all('(nodes,action)=>window.__qaMarkMatches(nodes,action)',action)
+            if not marked: raise ValueError('Trang vừa thay đổi. Hãy kiểm tra lại.')
+            job['message']=f'{marked} phần tử đang hiện · Bấm trực tiếp vào mục có số trên Chrome · Esc để hủy'
+        result=pick_element(page,action)
+        if not picking: result['matched']=marked
+        return result
+    finally:
+        if not page.is_closed():
+            page.evaluate('window.__qaPicker(false)')
+
+def pick_element(page,action='Thấy'):
     until=time.monotonic()+300
     while not stop.is_set() and not page.is_closed() and time.monotonic()<until:
         page.wait_for_timeout(150)
         try:
-            if not page.evaluate('!!window.__qaSelected'): continue
+            state=page.evaluate('window.__qaCancelled ? -1 : Number(!!window.__qaSelected)')
+            if not state: continue
+            if state==-1: return dict(cancelled=True)
             element=page.evaluate_handle('window.__qaSelected')
-            candidates=element.evaluate('(e)=>window.__qaCandidates(e)')
         except Exception:
             if page.is_closed(): break
             continue
-        result=[]
-        for query in candidates[:12]:
+        try:
+            candidates=element.evaluate('(e)=>window.__qaCandidates(e)')
+            result=verified_locators(page,element,candidates,action)
             try:
-                loc=target(page,query)
-                if loc.count()==1 and loc.evaluate('(node, e)=>node===e',element,timeout=800):
-                    result.append(query)
-            except Exception: continue
-        if not result: raise ValueError('Không xác định được đối tượng duy nhất. Vui lòng chọn lại.')
-        return dict(options=result)
+                markup=element.evaluate('(e)=>window.__qaMarkup(e)')
+            except Exception:
+                markup=''
+        finally:
+            element.dispose()
+        return dict(options=result,requiresConfirmation=bool(result and positional_locator(result[0])),
+                    markup=markup if isinstance(markup,str) and len(markup)<=24000 else '')
     raise ValueError('Đã hủy hoặc hết thời gian chọn.')
+
+def positional_locator(query):
+    return bool(re.search(r':nth-(?:last-)?(?:of-type|child)\s*\(|^css=html\s*>|^css=.*\s>\s|^(?:xpath=)?/html(?:/|\[)|^(?:xpath=|//).*\[\s*\d+\s*\]',query,re.I))
+
+def verified_locators(page,element,candidates,action='Thấy'):
+    result,visible_matches=[],[]
+    queries=[q for q in candidates[:42] if isinstance(q,str)]
+    for query in sorted(queries,key=positional_locator):
+        if stop.is_set(): return []
+        if len(result)>=6 or ((result or visible_matches) and positional_locator(query)): break
+        if query in result or query in visible_matches: continue
+        try:
+            loc=target(page,query)
+            count=loc.count()
+            filtered=count>1 and action!='Chờ biến mất' and not positional_locator(query)
+            if filtered:
+                loc=visible_only(page,loc)
+                count=loc.count()
+            if count==1 and loc.evaluate('(node, e)=>node===e',element,timeout=800):
+                if filtered and query.startswith('css=') and ',' not in query and not query.endswith(':visible'):
+                    query+=':visible'
+                    final=target(page,query)
+                    if final.count()!=1 or not final.evaluate('(node, e)=>node===e',element,timeout=800):
+                        continue
+                (visible_matches if filtered else result).append(query)
+        except Exception: continue
+    return (result+visible_matches)[:6]
+
+class EditorBrowser:
+    """Keep all synchronous Playwright calls on the thread that opened the tab."""
+    def __init__(self,env,pid):
+        self.env=env
+        self.project=pid
+        self.key=uid()
+        self.requests=queue.Queue()
+        self.closed=False
+        self.picking=False
+
+    def matches(self,d,pid):
+        return (not self.closed and self.project==pid and self.key==d.get('editorKey')
+                and self.env['id']==d.get('env'))
+
+    def close(self):
+        self.closed=True
+        self.requests.put(None)
+
+    def serve(self,first):
+        current=first
+        error='Chrome đã đóng. Hãy chọn lại.'
+        try:
+            with sync_playwright() as p:
+                browser=p.chromium.launch(channel='chrome',headless=False)
+                page=browser.new_page()
+                page.expose_function('__qaPickPending',lambda: self.picking)
+                initial=True
+                while True:
+                    if current is not None:
+                        self.picking=(current.get('action') or 'Thấy') if current['op']=='pick' else False
+                        try:
+                            result=inspect_page(page,self.env,current,initial)
+                            message='Hoàn tất'
+                        except Exception as exc:
+                            result=None
+                            message='Chrome đã đóng. Bấm chọn lại để mở phiên mới.' if page.is_closed() else str(exc)[:500]
+                            if initial and page.url in ('about:blank','chrome-error://chromewebdata/'): self.closed=True
+                        finally:
+                            self.picking=False
+                        initial=False
+                        with lock:
+                            if page.is_closed(): self.closed=True
+                            job.update(result=result,message=message,busy=False)
+                            current=None
+                    if self.closed: break
+                    try:
+                        current=self.requests.get(timeout=.25)
+                    except queue.Empty:
+                        page.wait_for_timeout(10)
+                        if page.is_closed(): break
+                browser.close()
+        except Exception as exc:
+            error=str(exc)[:500]
+        finally:
+            with lock:
+                self.closed=True
+                if editor is self and job.get('busy') and job.get('mode') in ('pick','check'):
+                    job.update(busy=False,result=None,message=error)
+
+editor=None
+
+def close_editor():
+    global editor
+    if editor:
+        editor.close()
+        editor=None
+
+def run_batch(browser,data,config):
+    flow=data.get('flow')
+    ids=data['ids']
+    total=len(ids)
+    playback=playback_options(data)
+    ctx=browser.new_context() if flow else None
+    results=[]
+    batch=uid()
+    try:
+        page=ctx.new_page() if ctx else None
+        for number,key in enumerate(ids,1):
+            if stop.is_set(): break
+            case=scoped('cases',key,data.get('project',DEFAULT))
+            job.update(current=number,step=0,stepCount=0,message=case['name'])
+            meta=dict(batch=batch,flowName=flow['name'],position=number,flowSize=total) if flow else None
+            result=run_case(browser,case,config,playback,page,meta)
+            results.append(result)
+            job['completed']=number
+            if flow and result['status']=='Lỗi' and flow['stopOnError']: break
+    finally:
+        if ctx: ctx.close()
+    if flow:
+        failed=sum(r['status']=='Lỗi' for r in results)
+        remaining=total-len(results)
+        status='Lỗi' if failed else 'Đã dừng' if remaining else 'Đạt'
+        summary=f"{status} · Đạt {len(results)-failed}/{total} · Lỗi {failed} · Chưa chạy {remaining}"
+        with closing(db()) as con,con:
+            con.executemany("UPDATE items SET v=json_set(v,'$.flowResult',?) WHERE k='runs' AND id=?",
+                            [(summary,r['id']) for r in results])
+        return flow['name']+' · '+summary
 
 def worker(data):
     try:
@@ -321,11 +526,10 @@ def worker(data):
         acc=get('accounts',data.get('account'))
         if acc and acc['env']!=env['id']: raise ValueError('Sai môi trường tài khoản')
         config=env,acc,get('sources',data.get('source'))
+        summary=None
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='chrome',headless=data.get('hidden',False))
-            if data['op'] in ('pick','check'):
-                job['result']=inspect_page(browser.new_page(),env,data)
-            elif data['op']=='record':
+            if data['op']=='record':
                 page=browser.new_page()
                 page.set_default_timeout(wait_settings()['load']*1000)
                 def capture(src,s):
@@ -337,14 +541,9 @@ def worker(data):
                 job['message']='Đang ghi thao tác trên Chrome'
                 while not stop.is_set() and not page.is_closed(): page.wait_for_timeout(200)
             else:
-                for number,i in enumerate(data['ids'],1):
-                    if stop.is_set(): break
-                    case=get('cases',i)
-                    job.update(current=number,step=0,stepCount=0,message='Đang mở trang')
-                    if case: run_case(browser,case,config,playback_options(data))
-                    job['completed']=number
+                summary=run_batch(browser,data,config)
             browser.close()
-        job['message']='Đã dừng' if stop.is_set() else 'Hoàn tất'
+        job['message']=summary or ('Đã dừng' if stop.is_set() else 'Hoàn tất')
     except Exception as e: job['message']=str(e)[:500]
     finally: job['busy']=False
 
@@ -352,8 +551,9 @@ def excel(kind, records=None):
     b=openpyxl.Workbook()
     w=b.active
     if kind=='runs':
-        w.append(['Ngày','Kịch bản','Môi trường','Tài khoản','Kết quả','Giây','Chi tiết','Ảnh'])
-        for r in (rows(kind) if records is None else records): w.append([r[k] for k in 'date name env account status seconds error shot'.split()])
+        w.append(['Ngày','Kịch bản','Môi trường','Tài khoản','Kết quả','Giây','Chi tiết','Ảnh','Luồng','Thứ tự','Kết quả luồng','Mã lần chạy'])
+        for r in (rows(kind) if records is None else records):
+            w.append([r.get(k,'') for k in 'date name env account status seconds error shot flowName position flowResult batch'.split()])
     elif kind=='sources':
         w.append(['Khóa','Giá trị'])
         w.append(['DH01','Đã thanh toán'])
@@ -364,7 +564,7 @@ def excel(kind, records=None):
     for row in w:
         for cell in row:
             if isinstance(cell.value,str): cell.data_type='s'
-    for col in 'ABCDEFGH': w.column_dimensions[col].width=34
+    for col in 'ABCDEFGHIJKL': w.column_dimensions[col].width=34
     w.freeze_panes='A2'
     out=io.BytesIO()
     b.save(out)
@@ -402,7 +602,7 @@ def clear_runs(d, automatic=False):
     ids={r['id'] for r in targets}
     if not targets and not photos: return {}
     event=dict(id=uid(),date=time.strftime('%Y-%m-%d %H:%M:%S'),auto=automatic,
-               ids=sorted(ids),photos=[r['shot'] for r in photos],backup='')
+               ids=sorted(ids),photos=sorted(shot_files(photos)),backup='')
     if d.get('backup'):
         event['backup']='runs-'+event['id']+'.xlsx'
         (DATA/event['backup']).write_bytes(excel('runs',targets))
@@ -410,10 +610,10 @@ def clear_runs(d, automatic=False):
         con.executemany("DELETE FROM items WHERE k='runs' AND id=?",[(i,) for i in ids])
         for r in photos:
             if r['id'] not in ids:
-                con.execute("UPDATE items SET v=? WHERE k='runs' AND id=?",(dump(dict(r,shot='')),r['id']))
+                con.execute("UPDATE items SET v=? WHERE k='runs' AND id=?",(dump(dict(r,shot='',originalShot='',markKind='')),r['id']))
         con.execute("INSERT INTO items VALUES(?, 'audit', ?)",(event['id'],dump(event)))
     failed=0
-    for name in event['photos']:
+    for name in set(event['photos'])-shot_files(run_summaries()):
         try: (DATA/name).unlink(missing_ok=True)
         except OSError: failed+=1
     return dict(count=len(ids),failed=failed,backup=event['backup'])
@@ -426,16 +626,58 @@ def cleanup_loop():
         except Exception as e: print('Lỗi dọn lịch sử',e)
         time.sleep(3600)
 
+def check_document_url(url):
+    message='Hãy nhập liên kết HTTPS đầy đủ, không kèm tài khoản hoặc mật khẩu.'
+    if not isinstance(url,str) or len(url)>8192 or re.search(r'[\s\\\x00-\x1f\x7f]',url):
+        raise ValueError(message)
+    try:
+        parsed=urlsplit(url)
+        valid=(parsed.scheme=='https' and parsed.hostname and parsed.username is None
+               and '%' not in parsed.netloc and parsed.port!=0)
+    except ValueError:
+        valid=False
+    if not valid: raise ValueError(message)
+
+def save_document(d,pid,old):
+    name=d['name'].strip()
+    note=d.get('note','').strip()
+    if not name or len(name)>255: raise ValueError('Tên tài liệu cần từ 1 đến 255 ký tự.')
+    if len(note)>1000: raise ValueError('Ghi chú tối đa 1.000 ký tự.')
+    doc=dict(id=old.get('id') or uid(),project=pid,name=name,note=note)
+    if d['op']=='upload':
+        if old: raise ValueError('Hãy tạo tài liệu mới khi tải tệp mới.')
+        ext=Path(d.get('filename',name)).suffix.lower()
+        doc['file']=uid()+ext
+        if not DOCUMENT_FILE.fullmatch(doc['file']): raise ValueError('Chỉ nhận tệp Word hoặc PDF.')
+        raw=base64.b64decode(d['content'],validate=True)
+        if not 0<len(raw)<=20_000_000: raise ValueError('Tệp trống hoặc vượt 20 MB.')
+        path=DATA/doc['file']
+        try:
+            path.write_bytes(raw)
+            return put('docs',doc)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+    if old.get('file'):
+        doc['file']=old['file']
+    else:
+        doc['url']=d.get('url','').strip()
+        check_document_url(doc['url'])
+    return put('docs',doc)
+
 def project_data(pid):
-    data={k:[r for r in rows(k) if owner(r)==pid] for k in ('cases','runs','bugs')}
-    names={r['shot'] for r in data['runs'] if r.get('shot')}
+    data={k:[r for r in rows(k) if owner(r)==pid] for k in PROJECT_KINDS}
+    names=shot_files(data['runs'])
     if any(not re.fullmatch(r'[0-9a-f]{32}\.png',n) or (DATA/n).is_symlink() for n in names):
         raise ValueError('Tên tệp ảnh không hợp lệ')
-    photos=sorted(n for n in names if (DATA/n).is_file())
+    documents={r['file'] for r in data['docs'] if r.get('file')}
+    if any(not DOCUMENT_FILE.fullmatch(n) or (DATA/n).is_symlink() for n in documents):
+        raise ValueError('Tên tệp tài liệu không hợp lệ.')
+    files=sorted(n for n in names|documents if (DATA/n).is_file())
     counts={k:len(v) for k,v in data.items()}
-    counts.update(photos=len(photos),missing=len(names)-len(photos))
-    revision=hashlib.sha256(dump([data,photos]).encode()).hexdigest()
-    return data,photos,dict(counts=counts,revision=revision)
+    counts.update(photos=len(names.intersection(files)),missing=len(names|documents)-len(files))
+    revision=hashlib.sha256(dump([data,files]).encode()).hexdigest()
+    return data,files,dict(counts=counts,revision=revision)
 
 def change_project(d,pid):
     action=d['op']
@@ -449,7 +691,7 @@ def change_project(d,pid):
     if action=='archiveProject':
         put('projects',dict(p,archived=True))
         return dict(next=others[0]['id'])
-    data,photos,preview=project_data(pid)
+    data,files,preview=project_data(pid)
     if action=='projectPreview': return preview
     if d.get('confirm')!=p['name']: raise ValueError('Hãy nhập chính xác tên dự án.')
     if d.get('revision')!=preview['revision']:
@@ -461,10 +703,13 @@ def change_project(d,pid):
         path=DATA/event['backup']
         with zipfile.ZipFile(path,'x',zipfile.ZIP_DEFLATED) as z:
             z.writestr('project.json',dump(dict(project=p,**data)))
-            for name in photos: z.write(DATA/name,'images/'+name)
+            for name in files:
+                folder='images' if name.endswith('.png') else 'documents'
+                z.write(DATA/name,folder+'/'+name)
         with zipfile.ZipFile(path) as z:
             if z.testzip(): raise ValueError('Sao lưu bị lỗi. Chưa xóa dữ liệu.')
-    shared={r.get('shot') for r in run_summaries() if owner(r)!=pid}
+    shared=shot_files(r for r in run_summaries() if owner(r)!=pid)
+    shared.update(r.get('file') for r in rows('docs') if owner(r)!=pid)
     with closing(db()) as con,con:
         con.executemany('DELETE FROM items WHERE k=? AND id=?',
                         [(k,r['id']) for k,records in data.items() for r in records])
@@ -474,7 +719,7 @@ def change_project(d,pid):
         con.execute("INSERT INTO items VALUES(?, 'audit', ?)",(event['id'],dump(event)))
     if job.get('recordProject',DEFAULT)==pid: job['steps']=[]
     failed=0
-    for name in set(photos)-shared:
+    for name in set(files)-shared:
         try: (DATA/name).unlink(missing_ok=True)
         except OSError: failed+=1
     return dict(next=others[0]['id'],backup=event['backup'],failed=failed)
@@ -486,6 +731,13 @@ def required_env(d):
     env=get('env',d.get('env'))
     if not env: raise ValueError('Hãy chọn môi trường hợp lệ.')
     return env
+
+def flow_settings(flow,ids):
+    name=flow.get('name','').strip()
+    if not name or len(name)>100: raise ValueError('Tên luồng cần từ 1 đến 100 ký tự.')
+    if not isinstance(ids,list) or not ids or len(set(ids))!=len(ids):
+        raise ValueError('Hãy chọn kịch bản và tránh thêm trùng.')
+    return dict(name=name,stopOnError=flow.get('stopOnError') is not False)
 
 def check_run(d,pid):
     env=required_env(d)
@@ -515,6 +767,7 @@ def export_rows(kind,pid,env_id):
             (not env_id or (r.get('envId') or 'unassigned')==env_id)]
 
 def api(d):
+    global editor
     op=d['op']
     k=d.get('kind')
     pid=d.get('project',DEFAULT)
@@ -533,10 +786,10 @@ def api(d):
         if not run: raise ValueError('Kết quả đã bị xóa. Hãy tải lại lịch sử.')
         return {'run':run}
     if op=='state':
-        state={x:rows(x) for x in 'env accounts cases docs sources bugs'.split()}
+        state={x:rows(x) for x in 'env accounts cases docs sources bugs suites'.split()}
         state['runs']=run_summaries()
         for env in state['env']: env['production']=production(env)
-        for kind in ('cases','runs','bugs'):
+        for kind in PROJECT_KINDS:
             state[kind]=[r for r in state[kind] if owner(r)==pid]
         state.update(projects=projects(),archived=[p for p in projects(True) if p.get('archived')],project=pid)
         for a in state['accounts']: a['needsPassword']=not bool(a.pop('secret',None))
@@ -544,6 +797,16 @@ def api(d):
     if op=='inspectStatus':
         if d['token']!=job.get('token'): raise ValueError('Phiên chọn đã kết thúc')
         return {key:job[key] for key in ('busy','message','result')}
+    if op in ('editorStatus','endEditor'):
+        with lock:
+            active=bool(editor and editor.matches(d,pid))
+            if active and op=='endEditor':
+                if job['busy'] and job.get('mode') in ('pick','check'):
+                    stop.set()
+                    editor.close()
+                else: close_editor()
+                active=False
+            return dict(active=active)
     if op=='stop':
         if not d.get('token') or d['token']==job.get('token'): stop.set()
         return {}
@@ -552,7 +815,10 @@ def api(d):
         if job['busy']: raise ValueError('Đang chạy, vui lòng đợi')
         project_id(pid)
         if op=='restoreProject': return change_project(d,d['target'])
-        if op in ('archiveProject','deleteProject','projectPreview'): return change_project(d,pid)
+        if op in ('archiveProject','deleteProject','projectPreview'):
+            result=change_project(d,pid)
+            if op!='projectPreview' and editor and editor.project==pid: close_editor()
+            return result
         if op=='project':
             name=d['name'].strip()
             key=pid if d.get('rename') else uid()
@@ -560,6 +826,22 @@ def api(d):
             if any(p['name'].casefold()==name.casefold() and p['id']!=key for p in projects(True)):
                 raise ValueError('Tên dự án đã tồn tại')
             return put('projects',dict(id=key,name=name))
+        if op in ('saveSuite','deleteSuite'):
+            env=required_env(d)['id']
+            old=scoped('suites',d['id'],pid) if d.get('id') else {}
+            if old and old['envId']!=env: raise ValueError('Luồng thuộc môi trường khác.')
+            if op=='deleteSuite':
+                with closing(db()) as con,con:
+                    con.execute("DELETE FROM items WHERE k='suites' AND id=?",(old['id'],))
+                return {}
+            value=flow_settings(d,d['ids'])
+            for key in d['ids']:
+                if scoped('cases',key,pid).get('envId')!=env:
+                    raise ValueError('Kịch bản thuộc môi trường khác.')
+            if any(owner(x)==pid and x['envId']==env and x['id']!=old.get('id') and
+                   x['name'].casefold()==value['name'].casefold() for x in rows('suites')):
+                raise ValueError('Tên luồng đã tồn tại trong môi trường này.')
+            return put('suites',dict(value,id=old.get('id') or uid(),project=pid,envId=env,ids=d['ids']))
         if op=='moveCase': return move_case(d['id'],pid,d['destination'])
         if op=='assignSource':
             source=get('sources',d['id'])
@@ -574,9 +856,12 @@ def api(d):
                 raise ValueError('Thời gian lưu ảnh phải ngắn hơn hoặc bằng thời gian lưu kết quả.')
             return put('settings',dict(id='retention',auto=d['auto'] is True,days=d['days'],photos=d['photos']))
         if op in ('record','run','pick','check'):
+            inspecting=op in ('pick','check')
+            if inspecting: env=required_env(d)
             if op=='run':
                 playback_options(d)
                 check_run(d,pid)
+                if 'flow' in d: d['flow']=flow_settings(d['flow'],d['ids'])
             job['project']=pid
             if op=='record':
                 job['recordProject']=pid
@@ -585,27 +870,36 @@ def api(d):
             job.update(busy=True,message='Đang mở Chrome…',mode=op,result=None,token=uid(),
                        current=0,total=len(d['ids']) if op=='run' else 0,completed=0,step=0,stepCount=0)
             if op=='record': job['steps']=[]
+            if inspecting:
+                if editor and editor.matches(d,pid) and editor.env==env:
+                    editor.requests.put(d)
+                else:
+                    close_editor()
+                    editor=EditorBrowser(env,pid)
+                    threading.Thread(target=editor.serve,args=(d,),daemon=True).start()
+                return dict(token=job['token'],editorKey=editor.key)
             threading.Thread(target=worker,args=(d,),daemon=True).start()
             return {'token':job['token']}
         if k not in ('env','accounts','cases','docs','sources','bugs'): raise ValueError('Sai nhóm')
-        old=get(k,d.get('id'))
-        if k in ('cases','bugs') and d.get('id'): old=scoped(k,d['id'],pid)
+        old=scoped(k,d['id'],pid) if k in PROJECT_KINDS and d.get('id') else get(k,d.get('id'))
+        if k=='docs' and op in ('save','upload'): return save_document(d,pid,old)
         if op=='delete' and old:
-            if k=='env' and any(x.get('envId')==old['id'] for group in ('cases','sources') for x in rows(group)):
-                raise ValueError('Môi trường còn kịch bản hoặc nguồn dữ liệu.')
+            if k=='env' and any(x.get('envId')==old['id'] for group in ('cases','sources','suites') for x in rows(group)):
+                raise ValueError('Môi trường còn kịch bản, luồng hoặc nguồn dữ liệu.')
             if k=='env' and any(a['env']==old['id'] for a in rows('accounts')): raise ValueError('Môi trường còn tài khoản')
             with closing(db()) as con,con: con.execute('DELETE FROM items WHERE id=?',(old['id'],))
+            if k=='env' and editor and editor.env['id']==old['id']: close_editor()
             if old.get('file'): (DATA/old['file']).unlink(missing_ok=True)
             return {}
         if op=='upload':
             if k in ('cases','sources'): env_id=required_env(d)['id']
             raw=base64.b64decode(d['content'])
             ext=Path(d['name']).suffix.lower()
-            if k=='docs' and ext in ('.doc','.docx','.pdf') or k=='sources' and ext=='.xlsx':
-                if k=='sources': openpyxl.load_workbook(io.BytesIO(raw),read_only=True).close()
+            if k=='sources' and ext=='.xlsx':
+                openpyxl.load_workbook(io.BytesIO(raw),read_only=True).close()
                 file=uid()+ext
                 (DATA/file).write_bytes(raw)
-                put(k,dict(name=d['name'],file=file,**({'envId':env_id} if k=='sources' else {})))
+                put(k,dict(name=d['name'],file=file,envId=env_id))
             elif k=='cases' and ext=='.xlsx':
                 groups={}
                 book=openpyxl.load_workbook(io.BytesIO(raw),read_only=True,data_only=True)
@@ -644,11 +938,12 @@ def api(d):
             v.update(run=d['run'],detail=d['detail'],status=d['status'])
         else: raise ValueError('Sai nhóm')
         put(k,v)
+        if k=='env' and editor and editor.env['id']==v['id']: close_editor()
         return {'id':v['id']}
 
 transfer=qa_backup.Transfer()
 def backup_request(action,raw=b'',token=''):
-    checks=(validate,origin,trusted_sso)
+    checks=(validate,origin,trusted_sso,check_document_url)
     with lock:
         if job['busy']: raise ValueError('Hãy đợi công cụ chạy xong trước khi sao lưu hoặc khôi phục.')
         with closing(db()) as con:
@@ -656,6 +951,7 @@ def backup_request(action,raw=b'',token=''):
             if action=='preview': return transfer.preview(raw,checks)
             if action!='restore': raise ValueError('Thao tác không hợp lệ.')
             result=transfer.restore(raw,token,con,DATA,checks)
+            close_editor()
             job.clear()
             job.update(busy=False,steps=[],message='')
             return result
@@ -667,7 +963,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('X-Frame-Options','DENY')
-        if download: self.send_header('Content-Disposition','attachment; filename="'+download+'"')
+        if download: self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(download,safe=''))
         self.end_headers()
         self.wfile.write(b)
     def do_GET(self):
@@ -680,8 +976,21 @@ class Handler(BaseHTTPRequestHandler):
             records=export_rows(filename[:-5],params.get('project',[DEFAULT])[0],params.get('env',[''])[0])
             return self.send(excel(filename[:-5],records),'application/octet-stream',filename)
         if name in ('sample.xlsx','sources.xlsx'): return self.send(excel(name[:-5]),'application/octet-stream',name)
-        if name in [v['file'] for k in ('docs','sources') for v in rows(k)]: return self.send((DATA/name).read_bytes(),'application/octet-stream',name)
-        if name and name in [v['shot'] for v in run_summaries()]: return self.send((DATA/name).read_bytes(),'image/png')
+        if filename=='document':
+            params=parse_qs(query)
+            doc=get('docs',params.get('id',[''])[0])
+            pid=params.get('project',[''])[0]
+            file=doc.get('file','')
+            if (owner(doc)!=pid or not any(p['id']==pid for p in projects())
+                    or not DOCUMENT_FILE.fullmatch(file)
+                    or not (DATA/file).is_file() or (DATA/file).is_symlink()):
+                return self.send_error(404)
+            title=re.sub(r'\.(pdf|docx?)$','',doc['name'],flags=re.I)
+            download=re.sub(r'[\\/:*?"<>|\x00-\x1f]','_',title)+Path(file).suffix
+            return self.send((DATA/file).read_bytes(),'application/octet-stream',download)
+        if name in [v['file'] for v in rows('sources')]: return self.send((DATA/name).read_bytes(),'application/octet-stream',name)
+        if re.fullmatch(r'[0-9a-f]{32}\.png',name) and name in shot_files(run_summaries()) and (DATA/name).is_file():
+            return self.send((DATA/name).read_bytes(),'image/png')
         self.send_error(404)
     def do_POST(self):
         if self.headers.get('Origin')!=URL or self.headers.get('Host')!=HOST: return self.send_error(403)

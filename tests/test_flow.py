@@ -75,14 +75,38 @@ def test():
             login=b.new_page()
             login.route('**/login',lambda route:route.fulfill(content_type='text/html; charset=utf-8',
                 body='<h1 id="kc-page-title">ĐĂNG NHẬP</h1><input id="kc-login" type="submit" value="ĐĂNG NHẬP">'))
-            login.once('domcontentloaded',lambda _:login.locator('#kc-login').click(timeout=3000))
-            options=app.inspect_page(login,dict(url=app.URL+'/login'),dict(op='pick'))['options']
+            login.add_init_script(path=app.WEB/'picker.js')
+            login.goto(app.URL+'/login')
+            login.evaluate('window.__qaPicker(true)')
+            login.locator('#kc-login').click()
+            options=app.pick_element(login)['options']
             assert options[0]=='css=#kc-login' and "xpath=//input[@id='kc-login']" in options
             assert app.target(login,'ĐĂNG NHẬP').count()==2
             assert app.target(login,'role=heading|ĐĂNG NHẬP').count()==1
             assert app.target(login,'//input[@id="kc-login"]').count()==1
+            login.evaluate("document.querySelector('h1').textContent='Sau đăng nhập'")
+            login.evaluate('window.__qaPicker(true)')
+            login.locator('h1').click()
+            assert app.pick_element(login)['options'][0]=='css=#kc-page-title'
+            assert app.inspect_page(login,env,dict(op='check',query='Sau đăng nhập'),False)['visible']
+            page.goto(app.URL)
+            first=app.put('cases',dict(envId=env['id'],name='Tạo',steps=[
+                ['Nhập','label=Khách hàng','An'],['Bấm','Tạo đơn','']]))
+            second=app.put('cases',dict(envId=env['id'],name='Kiểm tra',steps=[
+                ['Thấy','Đã tạo đơn cho An','']]))
+            page.reload()
+            click('Thực thi')
+            click('Chạy theo luồng')
+            page.locator('#flowName').fill('Giữ trang')
+            for case in (first,second):
+                page.get_by_label('Thêm kịch bản',exact=True).select_option(case['id'])
+            click('Lưu luồng')
+            page.wait_for_function('!!flowDraft.id')
+            click('▶ Chạy luồng (2)')
+            page.wait_for_function("S.runs.filter(r=>r.batch).length===2&&!S.job.busy",timeout=50000)
+            assert all('Đạt 2/2' in r['flowResult'] for r in app.rows('runs') if r.get('batch'))
             b.close()
-        assert openpyxl.load_workbook(io.BytesIO(app.excel('runs'))).active.max_row==2
+        assert openpyxl.load_workbook(io.BytesIO(app.excel('runs'))).active.max_row==4
         old=dict(app.rows('runs')[0],id=app.uid(),date='2020-01-01 00:00:00',shot=app.uid()+'.png')
         app.put('runs',old)
         shot=app.DATA/old['shot']
@@ -91,7 +115,7 @@ def test():
         assert shot.exists()
         app.api(dict(op='policy',auto=True,days=90,photos=30))
         app.clear_runs({},True)
-        assert not shot.exists() and len(app.rows('runs'))==1
+        assert not shot.exists() and len(app.rows('runs'))==3
         server.shutdown()
         server.server_close()
         print('OK')

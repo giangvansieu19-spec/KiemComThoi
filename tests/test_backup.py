@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import sqlite3
@@ -33,6 +34,79 @@ class BackupTests(unittest.TestCase):
 
     def restore(self):
         return app.backup_request('restore',self.raw,self.info['token'])
+
+    def test_document_link_scope_and_restore(self):
+        pid=self.extra['id']
+        request=dict(op='save',project=pid,kind='docs',name='Hướng dẫn',
+                     url='https://docs.google.com/document/d/test/edit?tab=one#heading',note='Dùng chung')
+        doc=app.api(request)
+        self.assertEqual(app.api(dict(op='state',project=pid))['docs'],[doc])
+        self.assertEqual([x['name'] for x in app.api(dict(op='state'))['docs']],['sample.pdf'])
+        for op in ('save','delete'):
+            with self.assertRaises(ValueError):
+                app.api(dict(request,project='default',id=doc['id'],op=op))
+        updated=app.api(dict(request,id=doc['id'],name='Hướng dẫn mới',url=request['url']+'2'))
+        raw=app.backup_request('export')
+        app.api(dict(op='delete',kind='docs',project=pid,id=doc['id']))
+        self.assertFalse(app.api(dict(op='state',project=pid))['docs'])
+        info=app.backup_request('preview',raw)
+        self.assertEqual(info['counts']['docs'],2)
+        app.backup_request('restore',raw,info['token'])
+        self.assertEqual(app.get('docs',doc['id']),updated)
+
+    def test_document_validation(self):
+        for url in ('','http://example.org','javascript:alert(1)','https://','https://a:b@example.org',
+                    'https://invalid host','https://example.org:99999'):
+            with self.subTest(url=url),self.assertRaises(ValueError):
+                app.api(dict(op='save',kind='docs',name='Invalid',url=url))
+        with self.assertRaises(ValueError):
+            app.api(dict(op='upload',kind='docs',name='sample.txt',content='YQ=='))
+
+    def test_document_project_archive(self):
+        pid=self.extra['id']
+        doc=app.api(dict(op='upload',kind='docs',project=pid,name='Quy trình',filename='sample.DOCX',
+                         content=base64.b64encode(b'docx').decode()))
+        updated=app.api(dict(op='save',kind='docs',project=pid,id=doc['id'],name='Mới',note='V2'))
+        self.assertEqual(updated['file'],doc['file'])
+        app.api(dict(op='save',kind='docs',project=pid,name='Link',url='https://example.org/doc'))
+        preview=app.api(dict(op='projectPreview',project=pid))
+        self.assertEqual(preview['counts']['docs'],2)
+        res=app.api(dict(op='deleteProject',project=pid,confirm=self.extra['name'],revision=preview['revision']))
+        with zipfile.ZipFile(app.DATA/res['backup']) as z:
+            self.assertEqual(z.read('documents/'+doc['file']),b'docx')
+            self.assertEqual(len(json.loads(z.read('project.json'))['docs']),2)
+        self.assertFalse((app.DATA/doc['file']).exists())
+        self.assertTrue(self.file.exists())
+
+    def test_annotated_evidence(self):
+        marked,original=(app.uid()+'.png' for _ in range(2))
+        (app.DATA/marked).write_bytes(b'marked')
+        (app.DATA/original).write_bytes(b'original')
+        run=app.put('runs',dict(name='Test',date='2026-12-24',steps=[['Thấy','Save','']],
+                                error='Timeout',status='Lỗi',seconds=1,shot=marked,originalShot=original))
+        bug=app.put('bugs',dict(name='Bug',run=run['id']))
+        raw=app.backup_request('export')
+        info=app.backup_request('preview',raw)
+        app.backup_request('restore',raw,info['token'])
+        restored=app.get('runs',run['id'])
+        self.assertEqual((app.DATA/restored['shot']).read_bytes(),b'marked')
+        self.assertEqual((app.DATA/restored['originalShot']).read_bytes(),b'original')
+        req=dict(op='clearRuns',ids=[run['id']],shots=True)
+        with self.assertRaises(ValueError): app.api(req)
+        app.api(dict(op='delete',kind='bugs',id=bug['id']))
+        app.api(req)
+        for path in app.shot_files([restored]):
+            self.assertFalse((app.DATA/path).exists())
+
+    def test_suite_backup(self):
+        env=app.rows('env')[0]['id']
+        case=app.put('cases',dict(name='Login',steps=[['Thấy','Home','']],envId=env))
+        suite=app.api(dict(op='saveSuite',env=env,ids=[case['id']],name='Login'))
+        raw=app.backup_request('export')
+        app.api(dict(op='deleteSuite',env=env,id=suite['id']))
+        info=app.backup_request('preview',raw)
+        app.backup_request('restore',raw,info['token'])
+        self.assertEqual(app.rows('suites'),[suite])
 
     def test_roundtrip(self):
         with zipfile.ZipFile(io.BytesIO(self.raw)) as z:
@@ -86,6 +160,15 @@ class BackupTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         host='127.0.0.1:'+str(server.server_port)
         with patch.object(app,'HOST',host),patch.object(app,'URL','http://'+host):
+            doc=app.rows('docs')[0]
+            for project,status in [('default',200),(self.extra['id'],404)]:
+                conn=http.client.HTTPConnection(host,timeout=5)
+                try:
+                    conn.request('GET','/document?project='+project+'&id='+doc['id'])
+                    response=conn.getresponse()
+                    self.assertEqual(response.status,status)
+                    if status==200: self.assertEqual(response.read(),b'document')
+                finally: conn.close()
             for route,name in [('/','index.html'),('/demo','demo.html')]:
                 conn=http.client.HTTPConnection(host,timeout=5)
                 try:

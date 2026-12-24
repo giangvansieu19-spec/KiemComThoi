@@ -9,9 +9,12 @@ import uuid
 import zipfile
 from collections import Counter
 from pathlib import Path
+from qa_evidence import SHOT_FIELDS
 
 LIMIT = 256 * 1024 * 1024
-KINDS = {'projects','env','accounts','cases','sources','docs','runs','bugs','settings','audit'}
+KINDS = {'projects','env','accounts','cases','sources','docs','runs','bugs','settings','audit','suites'}
+PROJECT_KINDS = ('cases','runs','bugs','suites','docs')
+DOCUMENT_FILE = re.compile(r'[0-9a-f]{32}\.(?:docx?|pdf)')
 KEY = re.compile('[0-9a-f]{32}|default')
 MANIFEST = 'qa-studio.json'
 
@@ -39,7 +42,7 @@ def snapshot(con):
     return result
 
 
-def validate_records(records, check_steps, check_url, check_sso):
+def validate_records(records, check_steps, check_url, check_sso, check_document_url):
     require(isinstance(records,list))
     ids=set()
     refs=set()
@@ -75,6 +78,10 @@ def validate_records(records, check_steps, check_url, check_sso):
         elif kind=='env':
             check_url(v['url'])
             if v.get('sso'): check_sso(v['sso'])
+        elif kind=='suites':
+            require(KEY.fullmatch(v['envId']) and type(v['stopOnError']) is bool)
+            require(isinstance(v['ids'],list) and v['ids'] and all(KEY.fullmatch(i) for i in v['ids']))
+            require(len(set(v['ids']))==len(v['ids']))
         elif kind in ('cases','runs'):
             check_steps(v['steps'])
             if kind=='runs':
@@ -84,16 +91,28 @@ def validate_records(records, check_steps, check_url, check_sso):
                     require(isinstance(metric,dict))
                     for field in ('ms','timeout'):
                         require(metric.get(field) is None or type(metric[field]) in (int,float))
-                if v.get('shot'):
-                    require(re.fullmatch(r'[0-9a-f]{32}\.png',v['shot']))
-                    refs.add(v['shot'])
-        elif kind in ('sources','docs'):
-            ext=r'xlsx' if kind=='sources' else r'(?:docx?|pdf)'
-            require(re.fullmatch(r'[0-9a-f]{32}\.'+ext,v['file']))
+                for field in SHOT_FIELDS:
+                    if v.get(field):
+                        require(re.fullmatch(r'[0-9a-f]{32}\.png',v[field]))
+                        refs.add(v[field])
+        elif kind=='docs':
+            require(isinstance(v.get('note',''),str) and len(v.get('note',''))<=1000)
+            require(('url' in v) != ('file' in v))
+            if 'url' in v:
+                check_document_url(v['url'])
+            else:
+                require(DOCUMENT_FILE.fullmatch(v['file']))
+                refs.add(v['file'])
+        elif kind=='sources':
+            require(re.fullmatch(r'[0-9a-f]{32}\.xlsx',v['file']))
             refs.add(v['file'])
     require(projects-archived,'Cần ít nhất một dự án hoạt động.')
+    # Older archives stored documents globally, even after deletion of the default project.
+    legacy_project='default' if 'default' in projects else next(
+        key for key,k,_ in records if k=='projects' and key not in archived)
     for _,kind,v in records:
-        if kind in ('cases','runs','bugs'):
+        if kind=='docs': v.setdefault('project',legacy_project)
+        if kind in PROJECT_KINDS:
             require(v.get('project','default') in projects)
     return refs
 
@@ -190,8 +209,10 @@ class Transfer:
                         require(digest(path.read_bytes())==checksum)
                 con.execute('DELETE FROM items')
                 for key,kind,v in body['records']:
-                    if kind in ('docs','sources'): v['file']=mapping[v['file']]
-                    if kind=='runs' and v.get('shot'): v['shot']=mapping[v['shot']]
+                    if kind in ('docs','sources') and 'file' in v: v['file']=mapping[v['file']]
+                    if kind=='runs':
+                        for field in SHOT_FIELDS:
+                            if v.get(field): v[field]=mapping[v[field]]
                     if kind=='accounts': v['secret']=''
                     con.execute('INSERT INTO items(id,k,v) VALUES(?,?,?)',(key,kind,encode(v).decode()))
         except Exception:

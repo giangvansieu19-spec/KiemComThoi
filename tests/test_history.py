@@ -13,10 +13,231 @@ class HistoryTest(unittest.TestCase):
         self.addCleanup(keeper.close)
         self.enterContext(patch.object(app,'db',db))
         self.enterContext(patch.object(app,'job',dict(busy=False,steps=[])))
+        self.capture=self.enterContext(patch.object(app,'capture',return_value={}))
         self.browser=Mock()
         self.page=self.browser.new_context.return_value.new_page.return_value
+        for factory in (self.page.get_by_text,self.page.locator,self.page.get_by_label,self.page.get_by_role):
+            factory.return_value.filter.return_value=factory.return_value
         self.env=dict(id='demo',url='http://localhost/demo',name='Demo')
         app.put('env',self.env)
+
+    def test_material_dependent_dropdowns(self):
+        steps=[['Bấm','css=.mat-dialog-content mat-select[formcontrolname=tagParent]',''],
+               ['Chọn','role=option|Cây xanh','Cây xanh'],
+               ['Bấm','css=.mat-dialog-content mat-select[formcontrolname=tag]',''],
+               ['Chọn','role=option|Cây bật gốc ngã','']]
+        first,second=Mock(),Mock()
+        for option in (first,second):
+            option.evaluate.return_value='option'
+            option.filter.return_value=option
+        first.and_.return_value.count.return_value=1
+        self.page.get_by_role.side_effect=lambda role,name,exact: {
+            'Cây xanh':first,'Cây bật gốc ngã':second}[name]
+        case=dict(id='dependent',name='Dropdown',steps=app.validate(steps))
+        result=app.run_case(self.browser,case,(self.env,{},{}))
+        self.assertEqual(result['status'],'Đạt',result['error'])
+        self.assertEqual(self.page.locator.return_value.click.call_count,2)
+        first.and_.return_value.click.assert_called_once()
+        second.click.assert_called_once()
+        first.select_option.assert_not_called()
+        second.select_option.assert_not_called()
+
+    def test_choose_native_and_wrong_label(self):
+        loc=Mock()
+        loc.evaluate.return_value='native'
+        app.choose_option(self.page,loc,'42',10)
+        self.assertEqual(loc.select_option.call_args.kwargs['value'],'42')
+        loc.evaluate.return_value='option'
+        loc.and_.return_value.count.return_value=0
+        with self.assertRaisesRegex(ValueError,'không khớp'):
+            app.choose_option(self.page,loc,'Sai tên',10)
+        loc.and_.return_value.click.assert_not_called()
+        loc.click.assert_not_called()
+
+    def test_choose_material_trigger(self):
+        loc=Mock()
+        loc.evaluate.side_effect=['trigger','mat-select-2-panel','trigger','mat-select-2-panel']
+        loc.get_attribute.side_effect=['false','true']
+        for _ in range(2): app.choose_option(self.page,loc,'Cây xanh',10)
+        loc.click.assert_called_once()
+        self.page.locator.assert_called_with('css=[id="mat-select-2-panel"]')
+        panel=self.page.locator.return_value
+        panel.get_by_role.assert_called_with('option',name='Cây xanh',exact=True)
+        self.assertEqual(panel.get_by_role.return_value.click.call_count,2)
+
+    def test_locator_ranking(self):
+        hit=Mock()
+        hit.count.return_value=1
+        hit.evaluate.return_value=True
+        wrong=Mock()
+        wrong.count.return_value=1
+        wrong.evaluate.return_value=False
+        ambiguous=Mock()
+        ambiguous.count.return_value=2
+        element=Mock()
+        scoped="xpath=//section[@id='inbox']//button[normalize-space(.)='Save']"
+        absolute='css=html > body > button:nth-of-type(2)'
+        with patch.object(app,'target',side_effect=[ambiguous]*13+[wrong,hit]):
+            options=app.verified_locators(self.page,element,['Save']*13+['Cancel',scoped,absolute])
+        self.assertEqual(options,[scoped])
+        with patch.object(app,'target',side_effect=[ambiguous,hit]):
+            self.assertEqual(app.verified_locators(self.page,element,['Save',absolute]),[absolute])
+        sidebar='css=#sidebar_menu > div > div > span:nth-of-type(5) > a'
+        self.assertTrue(app.positional_locator(sidebar))
+        self.assertTrue(app.positional_locator('xpath=//div/span[5]/a'))
+        self.assertFalse(app.positional_locator(scoped))
+        with patch.object(app,'target',return_value=hit) as find:
+            self.assertEqual(app.verified_locators(self.page,element,[sidebar,scoped]),[scoped])
+            find.assert_called_once_with(self.page,scoped)
+
+    def test_angular_scope_requires_unique_button(self):
+        scope='css=app-list-accept-petition button'
+        fallback='css=html > body > app-root > div:nth-of-type(1) > button'
+        element=Mock()
+        loc=self.page.locator.return_value
+        loc.evaluate.return_value=True
+        loc.count.return_value=1
+        self.assertEqual(app.verified_locators(self.page,element,[scope,fallback]),[scope])
+        self.assertFalse(app.positional_locator(scope))
+        loc.count.side_effect=[2,2,1]
+        self.assertEqual(app.verified_locators(self.page,element,[scope,fallback]),[fallback])
+        self.assertTrue(app.positional_locator(fallback))
+
+    def test_visible_add_button(self):
+        query='css=app-list-accept-petition button.btn-add:has(mat-icon[svgicon="icon_vnpt_add_circle_outline"])'
+        element=Mock()
+        loc=self.page.locator.return_value
+        loc.count.side_effect=[2,1,1,2,2,2,1]
+        loc.evaluate.side_effect=[True,True,False]
+        self.assertEqual(app.verified_locators(self.page,element,[query]),[query+':visible'])
+        self.assertEqual(app.verified_locators(self.page,element,[query]),[])
+        self.assertEqual(app.verified_locators(self.page,element,[query]),[])
+
+    def test_check_ambiguity(self):
+        loc=self.page.locator.return_value
+        visible=loc.filter.return_value=Mock()
+        loc.count.return_value=2
+        visible.count.return_value=1
+        request=dict(op='check',query='css=button',action='Bấm')
+        def check():
+            return app.inspect_page(self.page,self.env,request,False)
+        self.assertEqual(check(),dict(visible=True,count=2,visibleCount=1))
+        self.assertIs(app.action_target(self.page,'css=button','Bấm'),visible)
+        self.assertIs(app.action_target(self.page,'css=button','Chờ biến mất'),loc)
+        request['action']='Chờ biến mất'
+        self.assertFalse(check()['visible'])
+        request['action']='Thấy'
+        visible.count.return_value=0
+        self.assertFalse(check()['visible'])
+        visible.count.return_value=2
+        visible.evaluate_all.return_value=2
+        self.page.is_closed.return_value=False
+        with patch.object(app,'pick_element',return_value={'options':['css=#chosen']}) as pick:
+            self.assertEqual(check(),dict(matched=2,options=['css=#chosen']))
+            pick.assert_called_once_with(self.page,'Thấy')
+            visible.evaluate_all.assert_called_once()
+            self.page.evaluate.assert_called_with('window.__qaPicker(false)')
+
+    def test_editor_reuses_tab(self):
+        import time
+        from unittest.mock import MagicMock
+        self.enterContext(patch.object(app,'editor',None))
+        self.enterContext(patch.object(app,'stop',app.threading.Event()))
+        manager=MagicMock()
+        launch=manager.__enter__.return_value.chromium.launch
+        browser=launch.return_value
+        page=browser.new_page.return_value
+        page.is_closed.return_value=False
+        page.locator.return_value.count.return_value=1
+        page.locator.return_value.is_visible.return_value=True
+        self.enterContext(patch.object(app,'sync_playwright',return_value=manager))
+        picks=self.enterContext(patch.object(app,'pick_element',side_effect=[
+            dict(options=['css=#first']),dict(options=['css=#second'])]))
+        def inspect(op,key=''):
+            reply=app.api(dict(op=op,env='demo',editorKey=key,query='css=#second'))
+            for _ in range(200):
+                status=app.api(dict(op='inspectStatus',token=reply['token']))
+                if not status['busy']: return reply['editorKey'],status['result']
+                time.sleep(.01)
+            self.fail('Editor did not finish')
+        self.addCleanup(app.close_editor)
+        key,first=inspect('pick')
+        self.assertEqual(first['options'],['css=#first'])
+        app.api(dict(op='save',kind='cases',name='Case',env='demo',steps=[['Thấy','Title','']]))
+        self.assertEqual(inspect('pick',key),(key,dict(options=['css=#second'])))
+        self.assertEqual(inspect('check',key),(key,dict(count=1,visible=True)))
+        self.assertEqual(picks.call_count,2)
+        launch.assert_called_once()
+        browser.new_page.assert_called_once()
+        page.goto.assert_called_once_with(self.env['url'],wait_until='domcontentloaded')
+        browser.close.assert_not_called()
+        tab=dict(env='demo',editorKey=key)
+        self.assertFalse(app.api(dict(tab,op='editorStatus',env='another'))['active'])
+        self.assertFalse(app.api(dict(tab,op='endEditor',editorKey='wrong'))['active'])
+        self.assertTrue(app.api(dict(tab,op='editorStatus'))['active'])
+        self.assertFalse(app.api(dict(tab,op='endEditor'))['active'])
+        for _ in range(100):
+            if browser.close.called: break
+            time.sleep(.01)
+        browser.close.assert_called_once()
+
+    def batch(self,flow=True,halt=True):
+        ids=[]
+        for name in ('Login','Inbox','Submit'):
+            case=app.put('cases',dict(name=name,envId='demo',steps=[['Thấy',name,'']]))
+            ids.append(case['id'])
+        data=dict(ids=ids,env='demo')
+        if flow: data['flow']=dict(name='Test',stopOnError=halt)
+        app.check_run(data,'default')
+        with patch.object(app,'stop',app.threading.Event()):
+            return app.run_batch(self.browser,data,(self.env,{},{}))
+
+    def test_shared_session(self):
+        self.assertIn('Đạt 3/3',self.batch())
+        self.browser.new_context.assert_called_once()
+        self.browser.new_context.return_value.new_page.assert_called_once()
+        self.browser.new_context.return_value.close.assert_called_once()
+        self.page.goto.assert_called_once_with(self.env['url'],wait_until='domcontentloaded')
+        runs=app.run_summaries()[::-1]
+        self.assertEqual([r['name'] for r in runs],['Login','Inbox','Submit'])
+        self.assertEqual([r['position'] for r in runs],[1,2,3])
+        self.assertEqual(len({r['batch'] for r in runs}),1)
+        self.assertTrue(all('Đạt 3/3' in r['flowResult'] for r in runs))
+        import io
+        sheet=app.openpyxl.load_workbook(io.BytesIO(app.excel('runs'))).active
+        self.assertEqual(sheet['I2'].value,'Test')
+        self.assertEqual(sheet['J2'].value,3)
+        self.assertEqual(sheet['K2'].value,runs[0]['flowResult'])
+
+    def test_independent_sessions(self):
+        self.assertIsNone(self.batch(flow=False))
+        self.assertEqual(self.browser.new_context.call_count,3)
+        self.assertEqual(self.page.goto.call_count,3)
+        self.assertTrue(all('batch' not in r for r in app.rows('runs')))
+
+    def test_flow_failure(self):
+        self.page.goto.side_effect=ValueError('offline')
+        self.assertIn('Chưa chạy 2',self.batch())
+        self.assertEqual(len(app.rows('runs')),1)
+        self.assertIn('Đạt 2/3 · Lỗi 1',self.batch(halt=False))
+        self.assertEqual(self.browser.new_context.return_value.close.call_count,2)
+
+    def test_saved_suite_scope(self):
+        case=app.put('cases',dict(name='Login',envId='demo',steps=[]))
+        data=dict(op='saveSuite',name='Test',env='demo',ids=[case['id']],account='ignored')
+        suite=app.api(data)
+        self.assertNotIn('account',suite)
+        self.assertTrue(suite['stopOnError'])
+        other=app.put('env',dict(name='Other',url='https://example.org'))
+        with self.assertRaises(ValueError): app.api(dict(data,env=other['id']))
+        project=app.put('projects',dict(name='Other'))
+        with self.assertRaises(ValueError): app.api(dict(data,project=project['id']))
+        self.assertFalse(app.api(dict(op='state',project=project['id']))['suites'])
+        app.api(dict(data,id=suite['id'],name='Changed'))
+        self.assertEqual(app.rows('suites')[0]['name'],'Changed')
+        app.api(dict(op='deleteSuite',id=suite['id'],env='demo'))
+        self.assertFalse(app.rows('suites'))
+        self.assertEqual(len(app.rows('cases')),1)
 
     def execute(self):
         case=dict(id='sample',name='Demo',steps=[
@@ -121,6 +342,12 @@ class HistoryTest(unittest.TestCase):
         run=self.execute()
         self.assertTrue(all(x['status']=='Đạt' for x in run['metrics']))
         self.assertEqual(run['envId'],'demo')
+
+    def test_no_stale_frame_on_navigation_error(self):
+        case=dict(id='sample',name='Go',steps=[['Bấm','Save',''],['Chờ chuyển trang','**/done','']])
+        self.page.wait_for_url.side_effect=RuntimeError('Timeout')
+        app.run_case(self.browser,case,(self.env,{},{}))
+        self.assertEqual(self.capture.call_args.args[2:],(None,'Chờ chuyển trang','**/done',2))
 
     def test_initial_failure(self):
         self.page.goto.side_effect=RuntimeError('Timeout')

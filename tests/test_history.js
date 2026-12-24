@@ -1,12 +1,166 @@
 const assert=require('node:assert/strict')
+const pickerSource=require('fs').readFileSync(require('path').join(__dirname,'..','web','picker.js'),'utf8')
+async function testPicker(){
+ const listeners={},nodes=[]
+ const makeNode=()=>({style:{},children:[],append(child){this.children.push(child);this.firstChild=this.children[0]},
+  attachShadow(){return this.shadowRoot=makeNode()},remove(){this.isConnected=false}})
+ const document={createElement:makeNode,documentElement:{append(...items){nodes.push(...items);for(const node of items)node.isConnected=true}}}
+ const tab={__qaPickPending:async()=>true}
+ let paint
+ new Function('window','top','document','addEventListener','CSS','requestAnimationFrame','cancelAnimationFrame','innerHeight',pickerSource)(
+  tab,tab,document,(name,fn)=>listeners[name]=fn,{escape:s=>s},fn=>{paint=fn;return 1},()=>{paint=null},800)
+ await listeners.DOMContentLoaded()
+ const target={closest(){return this}}
+ const event={target,isTrusted:true,preventDefault(){this.blocked=true},stopImmediatePropagation(){}}
+ listeners.click(event)
+ assert(!event.blocked,'After navigation manual login should work')
+ listeners.keydown({...event,key:'F2'})
+ listeners.click(event)
+ assert.equal(tab.__qaSelected,target)
+ assert.equal(nodes[1].style.display,'none')
+ tab.__qaPicker(false)
+ tab.__qaPicker(true)
+ assert.equal(tab.__qaSelected,null)
+ const next={...event,blocked:false,target:{...target}}
+ listeners.keydown({...event,key:'F2'})
+ listeners.click(next)
+ assert(!next.blocked)
+ listeners.keydown({...event,key:'F2'})
+ listeners.click(next)
+ assert.equal(tab.__qaSelected,next.target)
+ tab.__qaPicker(false)
+ assert.equal(nodes.length,2)
+ const buttons=[50,150].map(top=>({getBoundingClientRect:()=>({top,bottom:top+30,left:10,width:40,height:30})}))
+ assert.equal(tab.__qaMarkMatches(buttons,'Bấm'),2)
+ paint()
+ const layer=nodes[2]
+ assert.deepEqual(layer.shadowRoot.children.map(node=>node.firstChild.textContent),['1','2'])
+ assert.equal(layer.shadowRoot.children[1].style.top,'150px')
+ listeners.click({...event,composedPath:()=>[target]})
+ assert.equal(tab.__qaSelected,null)
+ listeners.click({...event,composedPath:()=>[target,buttons[1]]})
+ assert.equal(tab.__qaSelected,buttons[1])
+ assert(!layer.isConnected)
+ tab.__qaMarkMatches(buttons,'Bấm')
+ listeners.keydown({...event,key:'Escape'})
+ assert(tab.__qaCancelled&&!nodes[3].isConnected)
+ tab.__qaPicker(true,'Nhập')
+ listeners.click({...event,target:{closest:s=>s==='label'?{control:target}:null}})
+ assert.equal(tab.__qaSelected,target)
+ tab.__qaPicker(false)
+ tab.__qaPicker(true,'Chọn')
+ const option={localName:'mat-option'}
+ listeners.click({...event,target:{closest:sel=>sel.includes('mat-option')?option:null}})
+ assert.equal(tab.__qaSelected,option)
+ tab.__qaPicker(false)
+ const el=(localName,attrs={},innerText='',parentElement=null)=>({
+  localName,innerText,parentElement,classList:[],getAttribute:key=>attrs[key]||null,querySelector:()=>null
+ })
+ const panel=el('section',{id:'inbox'})
+ const button=el('button',{id:'mat-button-17'},'Tiếp nhận',panel)
+ const child={closest:selector=>selector.includes('button')?button:null}
+ tab.__qaPicker(true)
+ listeners.click({...event,target:child})
+ assert.equal(tab.__qaSelected,button)
+ const options=tab.__qaCandidates(button)
+ assert.equal(options[0],'role=button|Tiếp nhận')
+ assert(!options.some(q=>q.includes('mat-button-17')))
+ assert(options.includes("xpath=//section[@id='inbox']//button[normalize-space(.)='Tiếp nhận']"))
+ const input=el('input',{id:'mat-input-155',formcontrolname:'userName'})
+ assert.equal(tab.__qaCandidates(input)[0],'css=input[formcontrolname=userName]')
+ const submit=el('button',{'data-testid':'save',id:'saveButton'},'Lưu')
+ assert.equal(tab.__qaCandidates(submit)[0],'css=[data-testid=save]')
+ const login=tab.__qaCandidates(el('input',{id:'kc-login'}))
+ assert.equal(login[0],'css=#kc-login')
+ assert(login.includes("xpath=//input[@id='kc-login']"))
+ const anonymous=el('div',{},'',el('body',{},'',el('html')))
+ assert.equal(tab.__qaCandidates(anonymous)[0],'css=html > body > div')
+ const area=el('app-list-accept-petition',{},'',el('mat-sidenav-content',{},'',el('app-root')))
+ const blank=el('button',{},'',el('div',{},'',el('div',{},'',area)))
+ const scoped='css=app-list-accept-petition button'
+ assert.equal(tab.__qaCandidates(blank)[0],scoped)
+ blank.parentElement=el('section',{},'',area)
+ assert.equal(tab.__qaCandidates(blank)[0],scoped)
+ const repeat=el('button',{},'Lưu',el('mat-toolbar',{},'',area))
+ const scopedOptions=tab.__qaCandidates(repeat)
+ assert(scopedOptions.includes("xpath=//app-list-accept-petition//button[normalize-space(.)='Lưu']"))
+ assert(scopedOptions.includes('css=app-list-accept-petition mat-toolbar button'))
+ const tooltip=el('button',{mattooltip:'Export'},'',area)
+ assert(tab.__qaCandidates(tooltip).includes('css=button[mattooltip=Export]'))
+ const icon=el('mat-icon',{svgicon:'export'})
+ blank.querySelectorAll=()=>[icon]
+ assert(tab.__qaCandidates(blank).includes('css=app-list-accept-petition button:has([svgicon=export])'))
+ icon.textContent='download'
+ blank.querySelector=selector=>selector==='mat-icon'?icon:null
+ assert(tab.__qaCandidates(blank).includes("xpath=//app-list-accept-petition//button[.//mat-icon[normalize-space(.)='download']]"))
+ const addIcon=el('mat-icon',{svgicon:'icon_vnpt_add_circle_outline','aria-label':'Open-menu'})
+ const addButton=el('button',{},'',el('div',{},'',area))
+ addButton.classList='mat-focus-indicator btn-add button-primary-hover mat-button mat-button-base ng-star-inserted'.split(' ')
+ addButton.querySelector=selector=>selector==='mat-icon'?addIcon:null
+ addButton.querySelectorAll=()=>[addIcon]
+ const addOptions=tab.__qaCandidates(addButton)
+ assert.equal(addOptions[0],'css=app-list-accept-petition button.btn-add:has(mat-icon[svgicon="icon_vnpt_add_circle_outline"])')
+ assert(addOptions.includes('css=app-list-accept-petition button.btn-add'))
+ assert(addOptions.some(q=>q.startsWith('xpath=//app-list-accept-petition//button[contains(')))
+ const region=title=>{
+  const section=el('section',{},'',area)
+  section.querySelectorAll=()=>[{localName:'h2',innerText:title,contains:()=>false}]
+  const button={...addButton,parentElement:section}
+  return tab.__qaCandidates(button)
+ }
+ const inbox=region('Phản ánh'),profiles=region('Hồ sơ')
+ const byHeading='css=section:has(h2:text-is("Phản ánh")) button.btn-add:has(mat-icon[svgicon="icon_vnpt_add_circle_outline"])'
+ assert(inbox.includes(byHeading)&&!profiles.includes(byHeading))
+ const raised=el('button',{color:'primary'},'',area)
+ raised.hasAttribute=key=>key==='mat-raised-button'
+ assert(tab.__qaCandidates(raised).includes('css=app-list-accept-petition button[mat-raised-button][color=primary]'))
+ const password=el('input',{id:'password',type:'password',value:'PRIVATE',onclick:'handler()',style:'background:url(private)'},'',area)
+ password.value='PRIVATE'
+ assert.equal(tab.__qaMarkup(password),'<app-list-accept-petition><input id="password" type="password"></app-list-accept-petition>')
+ const sidebar=el('div',{id:'sidebar_menu'})
+ const menu=(index,count,attrs={})=>{
+  const wrapper=el('span',{},'',sidebar)
+  for(let i=1;i<index;i++)wrapper.previousElementSibling={localName:'span',previousElementSibling:wrapper.previousElementSibling}
+  const link=el('a',attrs,'Tiếp nhận phản ánh '+count,wrapper)
+  link.childNodes=[{nodeType:1,matches:()=>false,childNodes:[{nodeType:3,nodeValue:'Tiếp nhận phản ánh'}]},
+   {nodeType:1,matches:()=>true,childNodes:[{nodeType:3,nodeValue:String(count)}]}]
+  return tab.__qaCandidates(link)
+ }
+ const before=menu(5,10),after=menu(6,27)
+ assert.equal(before[0],after[0])
+ assert.equal(before[0],"xpath=//a[.//text()[normalize-space(.)='Tiếp nhận phản ánh']]")
+ assert.equal(before[1],"xpath=//div[@id='sidebar_menu']//a[.//text()[normalize-space(.)='Tiếp nhận phản ánh']]")
+ assert.equal(before[1],after[1])
+ assert.equal(menu(5,8,{href:'/inbox/new'})[0],'css=a[href="/inbox/new"]')
+ assert.equal(menu(5,8,{routerlink:'/inbox/new'})[0],'css=a[routerlink="/inbox/new"]')
+ for(const href of ['#','javascript:void(0)','/inbox?ref=private','/users/123','https://example.org/menu']){
+  assert(!menu(1,0,{href}).some(q=>q.includes('href')))
+ }
+}
+testPicker().catch(err=>{console.error(err);process.exitCode=1})
 const src=require('fs').readFileSync(require('path').join(__dirname,'..','web','index.html'),'utf8').split('<script>')[1].split('</script>')[0]
 new Function(src)
+const review=new Function(src.slice(src.indexOf('function locatorQuality'),src.indexOf('function draw()'))+
+ 'function esc(s){return s};return reviewLocator')()
+const buttons=[{},{}],out={querySelectorAll:()=>buttons}
+let approved=false
+review(out,{options:['css=#sidebar_menu > div > div > span:nth-of-type(5) > a']},()=>approved=true)
+assert.equal(approved,false)
+assert(out.innerHTML.includes('Dùng đường dẫn này'))
+const htmlCheck=new Function(src.slice(src.indexOf('function isPickerMarkup'),src.indexOf('function reviewLocator'))+';return isPickerMarkup')()
+assert(htmlCheck('<app-list-accept-petition><button class="btn-add"></button></app-list-accept-petition>'))
+assert(!htmlCheck('css=app-list-accept-petition button.btn-add'))
+buttons[1].onclick()
+assert.equal(approved,true)
 const renderSteps=new Function('document','steps',src.slice(src.indexOf('const $='),src.indexOf('const pages='))+
  src.slice(src.indexOf('const btn='),src.indexOf('const find='))+
  src.slice(src.indexOf('const find='),src.indexOf('let currentProject='))+
  'const draft=steps,S={timeouts:{element:30,load:60,url:60}};'+
  src.slice(src.indexOf('const actions=['),src.indexOf('function clearMatch'))+';draw()')
 const panel={}
+renderSteps({getElementById:()=>panel},[['Bấm','css=html:nth-of-type(1) > body:nth-of-type(1)','']])
+assert(panel.innerHTML.includes('Dễ lỗi khi giao diện thay đổi'))
+assert(!panel.innerHTML.includes('Khớp duy nhất'))
 renderSteps({getElementById:()=>panel},[['Thấy','Home',''],['Chờ cố định','','5'],['Chờ chuyển trang','**/home**','','90'],['Chờ tải trang','','']])
 assert(panel.innerHTML.includes('value="90"')&&panel.innerHTML.includes('placeholder="30"'))
 assert.equal(panel.innerHTML.match(/Chọn trên website/g).length,1)
@@ -60,6 +214,14 @@ return (async ()=>{
  assert(logPanel().includes('Trang 1/1'))
  assert.deepEqual(filteredIds,['40'])
  let html
+ const oldDropdown=explainRun({failedStep:1,steps:[['Chọn','role=option|Cây xanh','Cây xanh']],error:'Bước 1 · Locator.select_option: Error: Element is not a <select> element'})
+ assert(oldDropdown.help.includes('Angular Material'))
+ const evidence={shot:'marked.png',originalShot:'original.png',markKind:'dropdown'}
+ assert(failurePhoto(evidence).includes('src="/marked.png"'))
+ assert(failurePhoto(evidence,false).includes('Ảnh đính kèm'))
+ assert(failurePhoto(evidence).includes('Ảnh gốc'))
+ assert(!failurePhoto({shot:'old.png'}).includes('Ảnh gốc'))
+ assert.equal(failurePhoto({}),'')
  const r={id:'40',case:'c',status:'Lỗi',steps:[['Bằng','Total','42'],['Bấm','Skipped','']],error:'Bước 1 · Dự kiến 42, thực tế 41',metrics:[{status:'Lỗi',expected:'42',actual:'41',ms:33},{status:'Chưa chạy'}],failedStep:1}
  send=async()=>({run:r})
  popup=(title,body)=>html=body
@@ -81,6 +243,21 @@ return (async ()=>{
  S.sources=[{envId:'s',name:'stage data'}]
  S.cases=[{id:'demo',envId:'s'},{id:'live',envId:'p'},{id:'legacy'}]
  S.runs=[{case:'live',status:'Đạt',envId:'s',date:'2026-11-22'}]
+ S.suites=[{id:'one',name:'Stage flow',envId:'s',ids:['demo']},{id:'two',name:'Prod flow',envId:'p',ids:['live']}]
+ S.cases[0].steps=[];S.cases[1].steps=[]
+ changeEnv('s')
+ assert(flowPanel().includes('Stage flow')&&!flowPanel().includes('Prod flow'))
+ loadFlow('one')
+ assert.deepEqual(flowDraft.ids,['demo'])
+ changeEnv('p')
+ assert(!flowPanel().includes('Stage flow')&&flowPanel().includes('Prod flow'))
+ assert.deepEqual(flowDraft.ids,[])
+ const previousRender=render
+ render=()=>{}
+ editFlow({ids:['a','b','c']})
+ reorderFlow(2,0)
+ assert.deepEqual(flowDraft.ids,['c','a','b'])
+ render=previousRender
  selected.add('demo')
  changeEnv('p')
  assert(!selected.size&&!config.source&&!config.account)
@@ -115,6 +292,34 @@ return (async ()=>{
    assert(!elements.view.innerHTML.includes('stage account'))
   }
  }
+ S.docs=[{id:'d1',name:'Quy trình',url:'https://docs.google.com/document/d/sample/edit?a=b&c=d',note:'<b>Ghi chú</b>'},
+  {id:'d2',name:'Mẫu',file:'example.pdf'}]
+ const docView=documentsPage()
+ assert(docView.includes('Google Docs')&&docView.includes('noopener noreferrer'))
+ assert(docView.includes('&lt;b&gt;Ghi chú')&&docView.includes('a=b&amp;c=d'))
+ assert(docView.includes('/document?project=')&&docView.includes('Tải xuống'))
+ assert(!documentList('QUY TRÌNH').includes('Tải xuống'))
+ assert(documentList('khác').includes('Không tìm thấy'))
+ elements.docLink={parentElement:{}}
+ elements.docFile={parentElement:{}}
+ const tabs=['url','file'].map(mode=>({dataset:{mode},setAttribute(k,v){this[k]=v}}))
+ elements.docModes={querySelectorAll:()=>tabs}
+ elements.form={querySelector:()=>({})}
+ setDocumentMode('file')
+ assert(elements.docLink.disabled&&!elements.docFile.disabled)
+ assert.equal(tabs[1]['aria-pressed'],'true')
+ assert(elements.docLink.parentElement.hidden)
+ setDocumentMode('url')
+ assert(!elements.docLink.disabled&&elements.docFile.disabled)
+ assert.equal(tabs[1]['aria-pressed'],'false')
+ assert(elements.docFile.parentElement.hidden)
+ assert(documentLinkInfo('https://docs.google.com/document/d/123').hint.includes('Google Docs'))
+ assert(documentLinkInfo('https://docs.google.com/spreadsheets/d/123').hint.includes('Google Sheets'))
+ assert(documentLinkInfo('https://drive.google.com/file/d/123').hint.includes('Google Drive'))
+ assert(documentLinkInfo('http://example.org').error)
+ assert.equal(fileError({name:'sample.PDF',size:400},'.pdf,.docx'),'')
+ assert(fileError({name:'file.exe',size:100},'.pdf'))
+ assert(fileError({name:'large.xlsx',size:20000001},'.xlsx'))
  S.runs[0].changed=true
  assert(caseStatus(S.cases[1]).includes('Cần chạy lại'))
  assert(dashboard().includes('0/0 kịch bản đã chạy'))

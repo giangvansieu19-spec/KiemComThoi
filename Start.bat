@@ -5,7 +5,7 @@ cd /d "%~dp0" || exit /b 1
 set "PYTHONHOME="
 set "PYTHONPATH="
 set "PY=.venv\Scripts\python.exe"
-for %%F in (app.py qa_backup.py web\index.html web\demo.html web\picker.js web\record.js) do if not exist "%%F" goto missing
+for %%F in (app.py qa_backup.py qa_evidence.py web\index.html web\demo.html web\picker.js web\record.js) do if not exist "%%F" goto missing
 if not exist "requirements.txt" goto missing
 if exist "%PY%" goto check
 
@@ -27,14 +27,14 @@ if errorlevel 1 goto broken
 if errorlevel 1 goto broken
 "%PY%" -m pip install --disable-pip-version-check --no-index --dry-run -r requirements.txt >nul 2>&1
 if errorlevel 1 goto install
-"%PY%" -c "import openpyxl, requests, playwright.sync_api" >nul 2>&1
+"%PY%" -c "import openpyxl, requests, playwright.sync_api, qa_evidence" >nul 2>&1
 if not errorlevel 1 goto run
 
 :install
 echo Đang cài thư viện từ requirements.txt...
 "%PY%" -m pip install --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto failed
-"%PY%" -c "import openpyxl, requests, playwright.sync_api"
+"%PY%" -c "import openpyxl, requests, playwright.sync_api, qa_evidence"
 if errorlevel 1 goto broken
 
 :run
