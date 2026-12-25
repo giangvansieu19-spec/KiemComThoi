@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from qa_evidence import capture
+from qa_evidence import PreviousControl, capture
 
 
 def check():
@@ -33,10 +33,35 @@ def check():
             for image in (marked,original):
                 assert image.getpixel((90,40))[:3]==(255,0,255)
         assert snap('mat-option','Chọn','role=option|Cây xanh')['markKind']=='dropdown'
-        assert snap('#missing','Thấy','css=#missing')['markKind']=='none'
+        missing=snap('#missing','Thấy','css=#missing')
+        assert missing['markKind']=='note'
+        with Image.open(folder/missing['shot']) as marked, Image.open(folder/missing['originalShot']) as original:
+            assert marked.height>original.height
+            assert marked.getpixel((90,40+marked.height-original.height))[:3]==(255,0,255)
         far=snap('#far','Bằng','css=#far')
         with Image.open(folder/far['shot']) as photo:
             assert photo.getpixel((76,930))[:3]==(220,24,46)
+        previous=PreviousControl()
+        button=page.locator('button').first
+        previous.remember(page,button,'Bấm',8)
+        button.click()
+        def url_failure():
+            return capture(page,folder,None,'Chờ chuyển trang','**/done',9,previous=previous,timeout=30)
+        result=url_failure()
+        assert result['markKind']=='previous'
+        with Image.open(folder/result['shot']) as marked:
+            assert marked.getpixel((76,140+marked.height-500))[:3]==(196,81,8)
+        previous.remember(page,button,'Thấy',8)
+        assert capture(page,folder,page.locator('form img.processImage'),'Thấy',
+                       'css=form img.processImage',9,previous=previous)['markKind']=='control'
+        button.evaluate('node=>node.replaceWith(node.cloneNode(true))')
+        assert url_failure()['markKind']=='note'
+        previous.clear()
+        page.set_content('<section id="dialog">Test</section><table><tr><td>ok</td></tr></table>')
+        assert snap('#dialog img','Thấy','css=#dialog img')['markKind']=='parent'
+        assert snap('#missing','Thấy','role=gridcell|missing')['markKind']=='table'
+        page.evaluate('document.body.innerHTML += document.body.innerHTML')
+        assert snap('#missing','Thấy','role=gridcell|missing')['markKind']=='note'
         browser.close()
         print('Screenshot checks OK')
 

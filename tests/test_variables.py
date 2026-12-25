@@ -45,6 +45,78 @@ class VariableTests(unittest.TestCase):
         app.run_batch(self.browser,data,(self.env,{},{}))
         return app.rows('runs')[0]
 
+    def test_capture_persist_update_edit_and_reuse(self):
+        self.save(env=self.other['id'],value='Other env')
+        self.save(project=self.project,value='Other project')
+        step=['Lưu biến','css=#code','ma_pa','8','Dữ liệu kiểm thử']
+        producer=self.case(step)
+        consumer=self.case(['Nhập','css=#q','{{ma_pa}}'])
+        self.loc.evaluate.return_value='DH-01'
+        result=self.run_cases(producer)
+        self.assertEqual(result['status'],'Đạt',result['error'])
+        self.assertEqual(result['metrics'][0]['timeout'],8)
+        self.assertNotIn('DH-01',str(result))
+        def current(): return app.variable_map('default',self.env['id'])['ma_pa']
+        key=current()['id']
+        self.assertEqual(current()['value'],'DH-01')
+        self.run_cases(consumer)
+        self.loc.fill.assert_called_with('DH-01')
+        self.save(id=key,value='manual',note='keep')
+        self.run_cases(consumer)
+        self.loc.fill.assert_called_with('manual')
+        self.loc.evaluate.return_value='DH-02'
+        self.run_cases(producer,consumer)
+        self.loc.fill.assert_called_with('DH-02')
+        self.assertEqual((current()['id'],current()['note']),(key,'keep'))
+        self.assertEqual(sorted(r['value'] for r in app.rows('variables')),['DH-02','Other env','Other project'])
+        data=app.excel('cases',[producer])
+        app.api(dict(op='upload',kind='cases',name='test.xlsx',env=self.env['id'],content=base64.b64encode(data)))
+        self.assertEqual(app.rows('cases')[0]['steps'],[step])
+
+    def test_failed_capture_keeps_previous_and_blocks_stale_flow(self):
+        self.save()
+        first=self.case(['Lấy mã thông báo','css=#msg','ma_pa','','Dữ liệu kiểm thử'],
+                        ['Bấm','css=#save',''])
+        second=self.case(['Nhập','css=#q','{{ma_pa}}'])
+        self.loc.evaluate.return_value='Đã tạo DH-42'
+        self.loc.click.side_effect=ValueError('failed')
+        data=dict(env=self.env['id'],ids=[first['id'],second['id']],flow=dict(name='Flow',stopOnError=False))
+        app.prepare_run(data,'default')
+        app.run_batch(self.browser,data,(self.env,{},{}))
+        self.loc.fill.assert_not_called()
+        self.assertIn('giá trị cũ',app.rows('runs')[0]['error'])
+        self.assertEqual(app.rows('variables')[0]['value'],'PA001')
+        self.loc.evaluate.return_value='DH-01 DH-02'
+        self.assertEqual(self.run_cases(first)['status'],'Lỗi')
+        self.assertEqual(app.rows('variables')[0]['value'],'PA001')
+        self.run_cases(second)
+        self.loc.fill.assert_called_with('PA001')
+
+    def test_capture_scope_validation(self):
+        self.enterContext(patch.object(app,'secret',return_value='ciphertext'))
+        self.save(sensitive=True)
+        with self.assertRaisesRegex(ValueError,'nhạy cảm'):
+            self.run_cases(self.case(['Lưu biến','css=#id','ma_pa','','Dữ liệu kiểm thử']))
+        with self.assertRaisesRegex(ValueError,'nhạy cảm'):
+            self.run_cases(self.case(['Nhập','css=#q','{{ma_pa}}'],['Lưu biến','css=#q','copy','','Dữ liệu kiểm thử']))
+        for step in [['Bấm','OK','','','Dữ liệu kiểm thử'],['Lưu biến','X','id','','unknown']]:
+            with self.assertRaises(ValueError): app.validate([step])
+        self.assertEqual(len(app.rows('variables')),1)
+
+    def test_static_edit_and_fresh_capture_in_one_flow(self):
+        self.save()
+        key=app.rows('variables')[0]['id']
+        first=self.case(['Lấy mã thông báo','css=#message','ma_moi'])
+        second=self.case(['Nhập','css=#query','{{ma_pa}} / {{ma_moi}}'])
+        for static,dynamic in [('PA001','DH-42'),('PA002','DH-43')]:
+            self.save(id=key,value=static)
+            self.loc.evaluate.return_value='Đã tạo '+dynamic
+            self.assertEqual(self.run_cases(first,second)['status'],'Đạt')
+            self.loc.fill.assert_called_with(static+' / '+dynamic)
+            self.assertEqual([(r['name'],r['value']) for r in app.rows('variables')],[('ma_pa',static)])
+        with self.assertRaisesRegex(ValueError,'cần biến ma_moi'):
+            self.run_cases(second)
+
     def test_scope_usage_and_live_edit(self):
         self.save()
         record=app.rows('variables')[0]
@@ -80,7 +152,67 @@ class VariableTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'trùng tên'):
             self.run_cases(self.case(['Lưu biến','css=#id','ma_pa']))
         self.case(['Lưu biến','css=#id','dynamic'])
+        for action,query in [('Lấy mã thông báo','css=#msg'),('Lấy ID từ URL','/orders/')]:
+            with self.assertRaisesRegex(ValueError,'trùng tên'):
+                self.run_cases(self.case([action,query,'ma_pa']))
+            with self.assertRaises(ValueError):
+                app.validate([[action,query,'user']])
+        for path in ['orders/','/orders','/orders/*','/orders/?token=','https://other/']:
+            with self.assertRaises(ValueError):
+                app.validate([['Lấy ID từ URL',path,'order']])
         with self.assertRaisesRegex(ValueError,'trùng tên'): self.save(name='dynamic')
+
+    def test_dynamic_locator_scope_excel_and_usage(self):
+        self.save(name='order_id',value='A-1')
+        record=app.rows('variables')[0]
+        self.save(name='order_id',value='B-1',project=self.project)
+        self.save(name='order_id',value='A-2',env=self.other['id'])
+        query='role=link|{{order_id}}'
+        case=self.case(['Bấm',query,''])
+        self.assertEqual(self.run_cases(case)['status'],'Đạt')
+        self.page.get_by_role.assert_called_with('link',name='A-1',exact=True)
+        self.assertEqual(app.preview_variables(query,self.project,self.env['id']),{'order_id':'B-1'})
+        self.assertEqual(app.preview_variables(query,'default',self.other['id']),{'order_id':'A-2'})
+        self.save(id=record['id'],name='order_id',value='A-3')
+        self.assertTrue(app.run_summaries()[0]['changed'])
+        self.assertEqual(self.run_cases(case)['status'],'Đạt')
+        self.page.get_by_role.assert_called_with('link',name='A-3',exact=True)
+        self.assertEqual(app.rows('runs')[0]['steps'][0][1],query)
+        with self.assertRaisesRegex(ValueError,'đang sử dụng'):
+            app.api(dict(op='deleteVariable',env=self.env['id'],id=record['id']))
+        content=base64.b64encode(app.excel('cases',[case])).decode()
+        app.api(dict(op='upload',kind='cases',env=self.env['id'],name='Cases.xlsx',content=content))
+        self.assertEqual(len(app.rows('cases')),2)
+        self.assertEqual(app.rows('cases')[0]['steps'][0][1],query)
+
+    def test_locator_flow_and_restrictions(self):
+        for q in ['{{pass}}','label={{user}}','role={{role}}|X','{{id}','css=[data-code={{code}}]','//a[{{code}}]']:
+            with self.assertRaises(ValueError,msg=q): app.validate([['Bấm',q,'']])
+        self.enterContext(patch.object(app,'secret',return_value='ciphertext'))
+        self.save(name='hidden',sensitive=True)
+        with self.assertRaisesRegex(ValueError,'nhạy cảm'):
+            app.api(dict(op='check',env=self.env['id'],query='{{hidden}}'))
+        with self.assertRaisesRegex(ValueError,'nhạy cảm'):
+            self.run_cases(self.case(['Thấy','{{hidden}}','']))
+        first=self.case(['Lưu biến','css=#code','code'])
+        second=self.case(['Bấm','role=link|{{code}}',''])
+        self.loc.evaluate.return_value='INV-42'
+        with self.assertRaisesRegex(ValueError,'cần biến code'): self.run_cases(second,first)
+        self.assertEqual(self.run_cases(first,second)['status'],'Đạt')
+        self.page.get_by_role.assert_called_with('link',name='INV-42',exact=True)
+        with self.assertRaisesRegex(ValueError,'cần biến code'): self.run_cases(second)
+        with self.assertRaisesRegex(ValueError,'cần biến code'):
+            self.run_cases(self.case(['Lưu biến','{{code}}','code']))
+
+    def test_last_locator_read_survives_final_timeout(self):
+        stop=Mock()
+        stop.wait.return_value=False
+        steps=app.steps_api
+        self.loc.evaluate.side_effect=['Đã lưu',steps.BrowserTimeout('Timeout'),steps.BrowserTimeout('Timeout')]
+        with self.assertRaisesRegex(steps.Mismatch,'Đã lưu'):
+            steps.read_until(self.loc,'Bằng','Sai',1,stop)
+        with self.assertRaises(steps.BrowserTimeout):
+            steps.read_until(self.loc,'Bằng','Sai',1,stop)
 
     def test_protected_value_flow_and_backup(self):
         self.enterContext(patch.object(app,'secret',side_effect=lambda s,read=False:

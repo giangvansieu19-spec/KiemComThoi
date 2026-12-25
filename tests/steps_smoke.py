@@ -56,6 +56,8 @@ def main():
         failed=run([['Bằng','css=#status','Sai','1']],2)
         assert failed['failureGroup']=='Sai kết quả' and failed['metrics'][0]['actual']=='Đã lưu',ascii(failed)
         assert run([['Bấm','css=button','']],2)['failureGroup']=='Lỗi thao tác'
+        assert run([['Bấm','css=#code',''],['Chờ chuyển trang','/done','','1']],2)['markKind']=='previous'
+        assert run([['Thấy','css=#save',''],['Thấy','css=form img.processImage','','1']],2)['markKind']=='control'
         page.locator('#query').blur()
         recorded=[]
         page.expose_function('qaCapture',lambda step:recorded.append(step))
@@ -64,6 +66,26 @@ def main():
         page.locator('#chk').uncheck()
         page.wait_for_timeout(150)
         assert recorded==[['Tích','css=#chk',''],['Bỏ tích','css=#chk','']],recorded
+        page.evaluate("""() => {
+            history.pushState({}, '', '/orders/AB-87?other=999')
+            document.querySelector('#status').textContent='Đã tạo đơn DH-42.'
+        }""")
+        def preview(action,query):
+            return app.inspect_page(page,env,dict(op='check',action=action,query=query,preview=True),False)['preview']
+        assert preview('Lấy ID từ URL','/orders/')=='AB-87'
+        assert preview('Lấy mã thông báo','css=#status')=='DH-42'
+        result=run([['Lấy ID từ URL','/orders/','order_id','','Dữ liệu kiểm thử'],
+                    ['Lấy mã thông báo','css=#status','order_code'],
+                    ['Nhập','css=#query','{{order_id}} {{order_code}}'],
+                    ['Lưu biến','css=#query','combined']],2)
+        assert result['status']=='Đạt',result['error']
+        assert variables['combined']=='AB-87 DH-42'
+        assert app.variable_map('default','local')['order_id']['value']=='AB-87'
+        assert len(app.rows('variables'))==1
+        assert 'DH-42' not in str(result)
+        page.locator('#status').evaluate("e=>e.textContent='DH-42 và DH-43'")
+        result=run([['Lấy mã thông báo','css=#status','order_code']],2)
+        assert 'nhiều' in result['error'] and 'order_code' not in variables
         browser.close()
     print('Step checks OK')
 

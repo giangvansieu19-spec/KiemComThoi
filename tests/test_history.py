@@ -470,6 +470,19 @@ class HistoryTest(unittest.TestCase):
         self.assertFalse(specific(target+'?page=2#other'))
         self.assertEqual(app.url_wait_target(base,target),(target,target))
 
+    def test_url_id_pattern(self):
+        base='https://shop.example/'
+        for path in ('/orders/*/edit','https://shop.example/orders/*/edit'):
+            _,match=app.url_wait_target(base,path)
+            self.assertTrue(match(base+'orders/A-123/edit?view=one'))
+            for url in [base+'orders//edit',base+'orders/a/b/edit','https://prod.example/orders/a/edit']:
+                self.assertFalse(match(url))
+        _,match=app.url_wait_target(base,'/orders/*?tab=open#info')
+        self.assertTrue(match(base+'orders/123?tab=open#info'))
+        self.assertFalse(match(base+'orders/123?tab=closed#info'))
+        self.assertFalse(match(base+'orders/123?tab=open#other'))
+        self.assertEqual(app.url_wait_target(base,'**/home**')[1],'**/home**')
+
     def test_url_failure_comparison(self):
         case=dict(id='sample',name='Go',steps=[['Chờ chuyển trang','/home','']])
         self.page.url='http://localhost/login?code=private#private'

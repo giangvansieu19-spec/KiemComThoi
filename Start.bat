@@ -5,7 +5,7 @@ cd /d "%~dp0" || exit /b 1
 set "PYTHONHOME="
 set "PYTHONPATH="
 set "PY=.venv\Scripts\python.exe"
-for %%F in (app.py qa_steps.py qa_variables.py qa_backup.py qa_evidence.py web\index.html web\demo.html web\picker.js web\record.js) do if not exist "%%F" goto missing
+for %%F in (app.py qa_steps.py qa_variables.py qa_backup.py qa_evidence.py web\index.html web\demo.html web\locator-risk.js web\picker.js web\record.js) do if not exist "%%F" goto missing
 if not exist "requirements.txt" goto missing
 if exist "%PY%" goto check
 

@@ -1,4 +1,17 @@
 const assert=require('node:assert/strict')
+const riskSource=require('fs').readFileSync(require('path').join(__dirname,'..','web','locator-risk.js'),'utf8')
+global.locatorRisk=new Function(riskSource+';return locatorRisk')()
+for(const [reason,samples] of Object.entries({
+ id:['css=#mat-input-25','css=#cdk-overlay-10','css=#mui-23','css=#headlessui-listbox-button-18',
+     'css=#react-select-12-input','css=.css-1ht92d','css=#ember328','//input[@id="input-123"]',
+     'css=#550e8400-e29b-41d4-a716-446655440000','css=#6b2dd60a3e6d01606f676e00'],
+ code:['role=link|INV-541','role=gridcell|OD20261224-001','PA001','HS-0001'],
+ route:['css=a[href="/orders/123"]','//a[@href="/profile?id=45"]'],
+ value:['role=tab|Thông báo (2)','label=Hạn 01/12/2026','role=button|Cập nhật 09:50','Tỷ lệ 50%'],
+ state:['css=.tab.is-active'],position:['css=div:nth-child(3)','//ul/li[2]'],
+ '':['role=link|{{order_id}}','label=Email','role=button|Bước 2','css=#login','css=[data-testid=save]',
+     'css=a[href="/orders/{{code}}"]','Trang 1','Hệ thống 1022','role=heading|Báo cáo 2026']
+}))for(const q of samples)assert.equal(locatorRisk.classify(q),reason,q)
 const pickerSource=require('fs').readFileSync(require('path').join(__dirname,'..','web','picker.js'),'utf8')
 async function testPicker(){
  const listeners={},nodes=[]
@@ -139,6 +152,14 @@ async function testPicker(){
 }
 testPicker().catch(err=>{console.error(err);process.exitCode=1})
 const src=require('fs').readFileSync(require('path').join(__dirname,'..','web','index.html'),'utf8').split('<script>')[1].split('</script>')[0]
+const suggestUrl=new Function(src.slice(src.indexOf('function suggestUrl('),src.indexOf('function urlSuggestionForStep'))+';return suggestUrl')()
+for(const value of ['/report/2026','/version/1234','/orders/*','/orders/{{code}}','/orders/123/edit/*',
+ '/home?id=123456','/page/500','/date/20251225','/api/v2','https://user:pass@example.org/order/1234']){
+ assert.equal(suggestUrl(value,'https://shop.example'),null,value)
+}
+assert.equal(suggestUrl('/tenant/123/orders/456/edit').value,'/tenant/123/orders/*/edit')
+assert.equal(suggestUrl('https://other.example/orders/123','https://shop.example').value,'https://other.example/orders/*')
+assert.equal(suggestUrl('/orders/INV-00012?tab=open#info').value,'/orders/*?tab=open#info')
 new Function(src)
 const review=new Function(src.slice(src.indexOf('function locatorQuality'),src.indexOf('function draw()'))+
  'function esc(s){return s};return reviewLocator')()
@@ -179,7 +200,7 @@ for(const action of ['Thấy','Chờ hiển thị','Bấm']){
  assert.equal(panel.innerHTML.includes('Đổi bước 1 thành Bấm'),action!=='Bấm')
 }
 renderSteps({getElementById:()=>panel},[['Bấm','css=html:nth-of-type(1) > body:nth-of-type(1)','']])
-assert(panel.innerHTML.includes('Dễ lỗi khi giao diện thay đổi'))
+assert(panel.innerHTML.includes('Phụ thuộc vị trí'))
 assert(!panel.innerHTML.includes('Khớp duy nhất'))
 renderSteps({getElementById:()=>panel},[['Thấy','Home',''],['Chờ cố định','','5'],['Chờ chuyển trang','**/home**','','90'],['Chờ tải trang','','']])
 assert(panel.innerHTML.includes('value="90"')&&panel.innerHTML.includes('placeholder="30"'))
@@ -244,6 +265,8 @@ return (async ()=>{
  assert(failurePhoto(evidence).includes('src="/marked.png"'))
  assert(failurePhoto(evidence,false).includes('Ảnh đính kèm'))
  assert(failurePhoto(evidence).includes('Ảnh gốc'))
+ assert(failurePhoto({...evidence,markKind:'previous'}).includes('Vị trí vừa bấm'))
+ assert(failurePhoto({...evidence,markKind:'note'}).includes('Có chú thích'))
  assert(!failurePhoto({shot:'old.png'}).includes('Ảnh gốc'))
  assert.equal(failurePhoto({}),'')
  const r={id:'40',case:'c',status:'Lỗi',steps:[['Bằng','Total','42'],['Bấm','Skipped','']],error:'Bước 1 · Dự kiến 42, thực tế 41',metrics:[{status:'Lỗi',expected:'42',actual:'41',ms:33},{status:'Chưa chạy'}],failedStep:1}
@@ -366,7 +389,16 @@ return (async ()=>{
  assert(fileError({name:'file.exe',size:100},'.pdf'))
  assert(fileError({name:'large.xlsx',size:20000001},'.xlsx'))
  S.runs[0].changed=true
- assert(caseStatus(S.cases[1]).includes('Cần chạy lại'))
+ const last=latestCaseRuns(S.cases).get('live')
+ assert(caseStatus(last).includes('Cần chạy lại')&&caseStatus(last).includes('>RETEST<'))
+ assert(/RETEST<b[^>]*>1</.test(dashboard()))
+ assert(/NOT RUN<b[^>]*>0</.test(dashboard()))
+ assert(!caseStatus(last).includes('onclick'))
+ caseFilter='RETEST'
+ assert.deepEqual(caseList(S.cases).items.map(c=>c.id),['live'])
+ caseFilter='NOT RUN'
+ assert.deepEqual(caseList(S.cases).items.map(c=>c.id),['demo','legacy'])
+ resetCaseFilters()
  assert(dashboard().includes('0/0 kịch bản đã chạy'))
  page='cases'
  S.job={busy:true,mode:'run',project:'default',current:2,completed:1,total:2,step:2,stepCount:2}

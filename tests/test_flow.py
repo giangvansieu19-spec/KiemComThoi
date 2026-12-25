@@ -34,7 +34,20 @@ def test():
             page.wait_for_function("S.runs.length===2&&!S.job.busy",timeout=50000)
             print(ascii([(r['status'],r['error'][:100]) for r in app.rows('runs')]))
             assert {r['status'] for r in app.rows('runs')}=={'Đạt','Lỗi'}
-            click('Chi tiết')
+            page.locator('#caseStatusFilter').select_option('FAIL')
+            assert page.locator('#caseTable .case-state').all_text_contents()==['FAIL']
+            assert '1 mục đã chọn đang ẩn' in page.locator('#caseTable .batch-bar').inner_text()
+            click('Kịch bản kiểm thử')
+            page.locator('#caseStatusFilter').select_option('PASS')
+            assert page.locator('.case-state').all_text_contents()==['PASS']
+            assert app.rows('runs')[1]['date'] in page.locator('.case-state').get_attribute('title')
+            page.locator('.case-state').click()
+            page.locator('#modal .run-meta .ok').wait_for()
+            page.locator('#modal .popup-head button').click()
+            page.locator('#caseStatusFilter').select_option('FAIL')
+            page.locator('#caseSearch').fill('Sai')
+            page.locator('.case-state').click()
+            page.locator('#modal .run-meta .red').wait_for()
             click('Tạo phiếu lỗi')
             click('Lưu')
             page.wait_for_function('S.bugs.length===1')
@@ -82,7 +95,7 @@ def test():
             login=b.new_page()
             login.route('**/login',lambda route:route.fulfill(content_type='text/html; charset=utf-8',
                 body='<h1 id="kc-page-title">ĐĂNG NHẬP</h1><input id="kc-login" type="submit" value="ĐĂNG NHẬP">'))
-            login.add_init_script(path=app.WEB/'picker.js')
+            login.add_init_script(script=app.picker_script())
             login.goto(app.URL+'/login')
             login.evaluate('window.__qaPicker(true)')
             login.locator('#kc-login').click()

@@ -58,6 +58,15 @@ def main():
             page.get_by_label('Tìm tên luồng').fill('b')
             assert page.locator('.flowTitle').all_text_contents()==['B']
             page.get_by_label('Tìm tên luồng').fill('')
+            page.evaluate("""()=>{
+                S.suites.push({id:'broken',envId:config.env,name:'Incomplete',ids:['removed']})
+                drawFlowTable()
+            }""")
+            assert page.get_by_label('Chọn Incomplete',exact=True).is_disabled()
+            page.get_by_label('Chọn tất cả luồng hiển thị').check()
+            assert page.evaluate('flowSelection.size===2&&!flowSelection.has("broken")')
+            page.get_by_label('Chọn tất cả luồng hiển thị').uncheck()
+            page.evaluate("S.suites=S.suites.filter(f=>f.id!=='broken');drawFlowTable()")
             page.get_by_label('Chọn A',exact=True).check()
             page.get_by_label('Tìm tên luồng').fill('B')
             assert page.locator('#flowTable .primary').is_disabled()

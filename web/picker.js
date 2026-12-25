@@ -92,6 +92,9 @@
   const path=e.composedPath?.()||[e.target]
   if(matches)return path.find(node=>matches.has(node))
   const node=path[0]
+  if(action==='Lưu biến'||action==='Lấy mã thông báo'){
+   return node.closest('input,textarea,select')||node.closest('label')?.control||node
+  }
   if(['Tích','Bỏ tích','Đã tích chọn','Tải tệp lên'].includes(action)){
    const selector=action==='Tải tệp lên'?'input[type=file]':'input[type=checkbox],input[type=radio]'
    const input=node.closest(selector)||node.closest('label')?.control
@@ -168,6 +171,71 @@
   }
   return html
  }
+ window.__qaRisks=locatorRisk.inspect
+ // Capture locators must survive the replacement of all displayed values.
+ window.__qaCaptureTargets=e=>{
+  const clean=s=>s?.trim().replace(/\s+/g,' ')||''
+  const text=clean(e.innerText)
+  const stable=v=>v&&v.length<90&&/^[a-z_][\w-]*$/i.test(v)&&
+   !locatorRisk.technical(v)&&!locatorRisk.classify('css=.'+v)&&v!==text&&
+   !/^(ng-|cdk-|mat-focused|is-|active$|selected$|disabled$)/i.test(v)
+  function anchors(node){
+   const list=[]
+   for(const k of ['data-testid','data-test','data-cy','formcontrolname','name','id','data-field','role']){
+    const v=node.getAttribute(k)
+    if(stable(v))list.push('['+k+'="'+v+'"]')
+   }
+   for(const v of node.classList)if(stable(v))list.push('.'+v)
+   return list.slice(0,5)
+  }
+  const tag=e.localName,local=anchors(e).map(k=>tag+k)
+  const selectors=new Set(local)
+  if(e.matches('input,textarea,select')){
+   const label=clean(e.labels?.[0]?.innerText)
+   if(label&&label.length<=80&&!locatorRisk.classify(label))selectors.add('label='+label)
+  }
+  const variants=[...local,tag]
+  const parent=e.parentElement
+  if(parent?.matches('a,td,mat-cell,[role=gridcell]')){
+   for(const k of variants.slice())variants.push(parent.localName+' '+k)
+   for(const k of variants.slice(local.length+1))if(local.length)selectors.add(k)
+  }
+  for(let p=parent;p&&p!==document.body&&selectors.size<32;p=p.parentElement){
+   const scopes=anchors(p).slice(0,2).map(k=>p.localName+k)
+   if(p.localName.includes('-')||p.matches('dialog,table,form'))scopes.push(p.localName)
+   for(const root of scopes)for(const k of variants){
+    if(k===tag&&!e.matches('input,textarea,select,output,a,time'))continue
+    selectors.add(root+' '+k)
+   }
+  }
+  const candidates=[...selectors].map(q=>q.startsWith('label=')?q:'css='+q)
+  const row=e.closest('tr,mat-row,[role=row]'),cell=e.closest('td,th,mat-cell,[role=gridcell],[role=cell]')
+  if(!row||!cell||!row.contains(cell))return {candidates}
+  const table=row.closest('table,mat-table,[role=table],[role=grid],[role=treegrid]')
+  const attr=node=>anchors(node).find(k=>k.startsWith('[')&&!k.startsWith('[role='))?.replace('[','[@')||''
+  const root=table?'//'+table.localName+attr(table):''
+  const rowPath=root+'//'+row.localName+(row.getAttribute('role')==='row'?'[@role="row"]':'')
+  const cellPath='*[self::td or self::th or self::mat-cell or @role="cell" or @role="gridcell" or @role="rowheader"]'
+  const filter='[./'+cellPath+'[normalize-space(.)=__QA_ROW_KEY__]]'
+  const fragment=n=>{
+   const key=anchors(n).find(k=>!k.startsWith('[id=')&&!k.startsWith('[role='))
+   if(!key)return n.localName
+   return n.localName+(key.startsWith('.')?'[contains(concat(" ",normalize-space(@class)," ")," '+key.slice(1)+' ")]':key.replace('[','[@'))
+  }
+  const tail=e===cell?'':'//'+fragment(e)
+  let column=fragment(cell)
+  // Bind plain table cells to their header, never to a fixed column number.
+  if(column===cell.localName&&cell.cellIndex>=0&&table?.tHead?.rows.length===1){
+   const headers=[...table.tHead.rows[0].cells],title=clean(headers[cell.cellIndex]?.innerText)
+   if(title&&title!==text&&title.length<=60&&!/["'{}]/.test(title)&&!locatorRisk.classify(title)&&
+      headers.filter(h=>clean(h.innerText)===title).length===1&&headers.every(h=>h.colSpan===1)&&
+      [...row.cells].every(c=>c.colSpan===1&&c.rowSpan===1)){
+    const head='ancestor::table/thead/tr/*[normalize-space(.)="'+title+'"]'
+    column+='[count('+head+')=1 and count(preceding-sibling::*)=count('+head+'/preceding-sibling::*)]'
+   }
+  }
+  return {candidates,row:'xpath='+rowPath+filter+'//'+column+tail,base:'xpath='+rowPath+'//'+column+tail}
+ }
  window.__qaCandidates=e=>{
   const tag=e.localName,css=CSS.escape,items=new Map()
   const clean=value=>value?.trim().replace(/\s+/g,' ')||''
@@ -175,7 +243,7 @@
   const add=(rank,q)=>{
    if(q&&!items.has(q))items.set(q,rank)
   }
-  const dynamic=s=>/^(?:mat-|cdk-|ng-|p[r]?_?id|mui-|radix-|ember|react-select-).*\d|(?:^|[-_:])\d+(?:$|[-_:])|[0-9a-f]{8}-[0-9a-f]{4}-|\d{6,}|^[a-f\d]{12,}$|^:r\w+:$/i.test(s)
+  const dynamic=locatorRisk.technical
   const attrs=['data-testid','data-test','data-cy','id','formcontrolname','routerlink','href','name','aria-label',...tooltips]
   const route=key=>key==='routerlink'||key==='href'
   function keys(node){

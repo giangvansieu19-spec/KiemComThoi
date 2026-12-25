@@ -16,16 +16,27 @@ def check_name(name):
         raise ValueError('Tên biến tối đa 64 ký tự, bắt đầu bằng chữ A–Z hoặc _, không có khoảng trắng. user và pass dành cho tài khoản.')
 
 
-def references(steps):
-    return {name for action, _, value, *_ in steps
-            if qa_steps.accepts_variables(action, value)
-            for name in qa_steps.VARIABLE.findall(value)}
+def references(steps, *, inputs_only=False):
+    names = set()
+    written = set()
+    for action, query, value, *_ in steps:
+        names.update(qa_steps.locator_names(action,query) - written)
+        if qa_steps.accepts_variables(action,value):
+            names.update(set(qa_steps.VARIABLE.findall(value)) - written)
+        if inputs_only and action in qa_steps.CAPTURES:
+            written.add(value)
+    return names
+
+
+def outputs(steps):
+    return {s[2] for s in steps if qa_steps.saves_capture(s)}
 
 
 def usage(cases):
     result = {}
     for case in cases:
-        for name in references(case.get('steps', [])):
+        steps = case.get('steps', [])
+        for name in references(steps) | outputs(steps):
             result.setdefault((case.get('envId'), name), []).append(case['name'])
     return result
 
@@ -66,9 +77,18 @@ def make_record(data, old, project, env, encrypt):
 
 
 def check_writers(steps, names):
-    for action, _, value, *_ in steps:
-        if action == 'Lưu biến' and value in names:
-            raise ValueError('Bước Lưu biến trùng tên biến dùng chung ' + value + '. Hãy đổi tên hoặc bỏ bước này.')
+    saved = outputs(steps)
+    for step in steps:
+        action, query, value = step[:3]
+        for key in qa_steps.locator_names(action,query):
+            if key in names and names[key].get('sensitive'):
+                raise ValueError('Không dùng biến nhạy cảm '+key+' trong Đối tượng.')
+        if qa_steps.saves_capture(step):
+            check_name(value)
+            if names.get(value, {}).get('sensitive'):
+                raise ValueError('Không thể cập nhật biến nhạy cảm '+value+' từ bước thu thập.')
+        elif action in qa_steps.CAPTURES and (value in names or value in saved):
+            raise ValueError('Biến động trùng tên biến tĩnh ' + value + '. Hãy đổi tên biến động.')
 
 
 def export_excel(records):
@@ -110,7 +130,14 @@ class Runtime(dict):
     """Shared only within one browser context. Derived data can remain on later pages."""
     protected = False
 
+    def __init__(self):
+        super().__init__()
+        self.failed_outputs = set()
+
     def load(self, records, names, decrypt):
+        if names & self.failed_outputs:
+            raise ValueError('Chưa thu thập thành công biến '+sorted(names & self.failed_outputs)[0]+
+                             ' trong luồng này. Đã bỏ qua giá trị cũ.')
         private = set()
         for r in records:
             key = r['name']

@@ -22,6 +22,8 @@
 .evidence-tools button[aria-pressed=true]{background:#234fc1;color:white}
 .evidence-tools a{margin-left:auto}
 .evidence-title{color:#b51f36;font-weight:600}
+.evidence-title.related{color:#a14309}
+.evidence-title.note{color:#52617a}
 .run-photo [hidden]{display:none}
 button:disabled{opacity:.5;cursor:default}
 .step{grid-template-columns:38px 165px minmax(145px,1.5fr) minmax(110px,1fr) 95px auto}
@@ -49,6 +51,8 @@ main{padding:0 clamp(16px,3.2vw,54px) 40px}h1{font-size:26px;margin:4px 0 14px;l
 button,a{font-weight:600;transition:background .15s}button:focus-visible,select:focus,input:focus,textarea:focus,summary:focus-visible{outline:2px solid #699ae4;outline-offset:2px}
 .box tbody tr:not(:first-child):hover{background:#f6faff}th{color:#4b617d}td,th{padding:11px 12px}td:last-child{white-space:nowrap}
 .cards .box{margin-bottom:0}.cards b{font-variant-numeric:tabular-nums}
+@media(min-width:851px){.cards{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.cards .box{padding:16px clamp(9px,1.3vw,20px)}}
+@media(max-width:850px){.cards .box:first-child{grid-column:1/-1}.cards{gap:8px}.cards .box{margin-top:4px}}
 #caseSearch{min-width:165px;max-width:420px}.more{width:50px;padding:6px;border:none;background:#f0f4fb;font-size:17px;vertical-align:middle}
 .case-actions{display:flex;align-items:center;gap:6px;width:max-content}
 .case-actions :is(button,select){height:34px;margin:0;padding-block:0;line-height:1.2}
@@ -61,7 +65,13 @@ button,a{font-weight:600;transition:background .15s}button:focus-visible,select:
 .step label{color:#50647e}.step input,.step select{height:40px}.step-grip{height:40px}
 .step-tools{display:flex;align-items:center;position:absolute;right:3px;bottom:3px;gap:2px}
 .step-tools button{width:33px;height:34px;padding:0;font-size:19px;color:#275bb6}
-.target-field{position:relative;min-width:0}.target-field:has(.step-tools) input{padding-right:77px}
+.target-field{position:relative;min-width:0}.target-field:has(.step-tools) input{padding-right:105px}
+.step-tools .locator-var{width:26px;font-size:13px;font-weight:700}
+.locator-note:not(:empty){display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0 4px 0;font-size:13px;color:#395884;overflow-wrap:anywhere}
+.locator-note button,.locator-note select{padding:4px 8px;font-size:13px;max-width:100%;width:auto;margin:0}
+.locator-note .keep-static{background:transparent;color:#52647e}
+.locator-note .amber{padding:4px 8px;border-radius:6px}
+.target-field.dynamic input{border-color:#81a5e8;background:#f7faff}
 .match:empty{display:none}.match:not(:empty){padding:5px 10px;border-radius:6px;font-size:13px}
 
 .step .more{align-self:end}.step-block{scroll-margin-bottom:85px}
@@ -74,6 +84,10 @@ button,a{font-weight:600;transition:background .15s}button:focus-visible,select:
 .pill.idle{background:#edf1f6;color:#506078}
 .pill.running{background:#e6efff;color:#2056bc}
 .pill.result{font-weight:600;display:inline-block}
+#caseStatusFilter{width:auto;max-width:100%;margin:0;font-size:14px}
+.case-state{display:inline-flex;align-items:center;white-space:nowrap}
+td button.case-state{margin:0;padding:0;background:transparent;border-radius:15px}
+button.case-state:hover .pill{text-decoration:underline;text-underline-offset:2px}
 .flowModes{display:inline-flex;background:#eef3fc;border-radius:10px;padding:4px}
 .flowModes button{background:transparent;color:#52617b;padding:9px 14px}
 .flowModes [aria-pressed=true]{background:white;box-shadow:0 1px 4px #19326626;color:#174fc9}
@@ -147,7 +161,15 @@ dialog:has(#flowForm,.flowScroll){width:min(740px,96vw)}
 .locator-info summary{color:#2454bc;cursor:pointer}
 .locator-info details[open]{flex-basis:100%}
 .locator-info select{font-size:13px;padding:7px;margin-top:5px;text-overflow:ellipsis}
-.locator-info .weak{color:#a72539}
+.locator-alert{display:block;flex-basis:100%;margin:4px 0;padding:7px 10px;background:#fff5df;color:#794507;border-left:3px solid #dc911b;border-radius:6px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.locator-alert.avoided{color:#345378;background:#edf4ff;border-color:#739fe7}
+.url-advice{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:6px 0 0}
+.url-advice .grow{min-width:0;flex:1 1 290px}
+.url-advice code{font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.url-advice button{padding:6px 10px;font-size:13px}
+.url-advice .keep-url{background:transparent;color:#734300}
+.url-advice strong{display:block}
+.url-advice strong:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#df8510;margin-right:6px}
 .locator-review{background:#fff6e2;color:#734300;border:1px solid #f5d18b}
 .locator-review code{display:block;overflow-wrap:anywhere;white-space:normal;padding:6px 0}
 .locator-review button{padding:5px 10px;font-size:13px}
@@ -217,6 +239,27 @@ dialog:has(#flowForm,.flowScroll){width:min(740px,96vw)}
 .step .step-time{grid-column:-3}
 .step .more{grid-column:-2}
 .step-block>small{display:block;margin:4px 0 0 48px}
+.capture-hint button,.capture-review button{padding:5px 10px;font-size:13px}
+.capture-hint button{margin-right:5px}
+.capture-scope{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;color:#405572}
+.capture-scope select{width:auto;max-width:100%;font-size:13px;padding:4px 8px}
+.capture-scope .overwrite{color:#99440c}
+.capture-pick{width:100%;height:40px;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.capture-review{display:grid;gap:9px;background:#f4f8ff;border:1px solid #d5e2fa;border-radius:10px;padding:12px;overflow-wrap:anywhere;color:#203b62}
+.capture-review .row{flex-wrap:wrap;gap:8px}
+.capture-review input,.capture-review select{width:auto;max-width:100%;min-width:0;height:36px}
+.capture-review output{white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600;color:#126657}
+.capture-review [hidden]{display:none}
+.capture-extra{margin:6px 0 0 48px;font-size:13px}
+.capture-extra summary{cursor:pointer;color:#44628e}
+.capture-extra input{margin-top:5px}
+.capture-extra .step-tools{bottom:3px}
+.capture-main{min-width:0}
+@media(max-width:1060px){#steps .step>.capture-main{grid-area:2/1/3/4}}
+@media(max-width:620px){#steps .step>.capture-main{grid-area:auto/1/auto/5}.capture-extra{margin-left:0}}
+@media(min-width:1061px){
+ .step.has-condition.has-value:has(+.capture-hint){grid-template-columns:40px 156px 152px minmax(185px,1.5fr) minmax(115px,1fr) 78px 50px}
+}
 .check-warning{background:#fff6df;color:#7c4704;padding:10px 14px;border-radius:8px;margin-top:10px}
 .check-warning button{margin-left:6px;padding:6px 10px}
 @media(max-width:1060px){
@@ -292,6 +335,7 @@ dialog:has(#flowForm,.flowScroll){width:min(740px,96vw)}
 <main><div class="row context"><label>Dự án<select id=projectSelect onchange="switchProject(this.value)"></select></label><label id=envWrap>Môi trường<select id=sharedEnv onchange="setScope(this.value)"></select></label><strong class="pill red" id=prod hidden>PRODUCTION · Dữ liệu thật</strong></div>
 <div class=row><h1 class=grow id=heading></h1><span id=notice></span><button id=halt class=red onclick="send({op:'stop'})" style="display:none">Dừng</button></div><div id=runProgress hidden></div><div id=view></div><div id=toast role=status hidden></div></main>
 <dialog id=modal aria-labelledby="popupTitle"><form id=form></form></dialog>
+<script src="/locator-risk.js"></script>
 <script>
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const pages={home:'Tổng quan',projects:'Quản lý dự án',cases:'Kịch bản kiểm thử',record:'Ghi thao tác',run:'Thực thi',bugs:'Quản lý lỗi',runs:'Lịch sử & báo cáo',env:'Môi trường',accounts:'Tài khoản',docs:'Tài liệu đặc tả',sources:'Dữ liệu kiểm thử',settings:'Cài đặt chung'}
@@ -302,7 +346,7 @@ const resultName=x=>resultLabels.get(x)??x
 const flowSummary=x=>x.split(' · ').map(part=>part.replace(/^(Đạt|Lỗi|Chưa chạy|Đang chạy)(?= |$)/,resultName)).join(' · ')
 function badge(x){
  const name=resultName(x)
- const color=({PASS:'ok',FAIL:'red',RUNNING:'running'})[name]||'idle'
+ const color=({PASS:'ok',FAIL:'red',RUNNING:'running',RETEST:'amber'})[name]||'idle'
  return `<span class="pill result ${color}">${esc(name)}</span>`
 }
 const find=(k,id)=>S[k].find(x=>x.id===id)||{},opts=(arr,v)=>arr.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(x.name)}</option>`).join(''),choices=(a,v)=>opts(a.map(x=>({id:x,name:x})),v)
@@ -319,7 +363,7 @@ async function switchProject(id){
  finally{switching=false;$('projectSelect').disabled=false}
  currentProject=S.project
  localStorage.setItem('qa-project',currentProject)
- caseQuery=''; selected.clear();scope='';config={env:S.env.find(x=>!x.production)?.id||''};filterLog={};logPage=1;activeRun=null
+ resetCaseFilters();variableSearch='';selected.clear();scope='';config={env:S.env.find(x=>!x.production)?.id||''};filterLog={};logPage=1;activeRun=null
  $('notice').textContent=S.job.message
  if(S.job.busy){clearTimeout(timer);timer=setTimeout(progress,700)}
  render()
@@ -405,7 +449,7 @@ async function progress(){
  timer=setTimeout(progress,700)
 }
 function go(k){
- caseQuery=''
+ resetCaseFilters()
  if(['run','record'].includes(k)&&!['run','record'].includes(page)){
   if(scope==='unassigned')changeEnv('')
   else if(scope&&scope!==config.env)changeEnv(scope)
@@ -434,7 +478,7 @@ function filtered(items,key=scope){
  return key?items.filter(x=>(x.envId||'unassigned')===key):items
 }
 function changeEnv(id){
- if(config.env!==id){resetFlows();caseQuery=''}
+ if(config.env!==id){resetFlows();resetCaseFilters();variableSearch=''}
  if(editorTab&&editorTab.env!==id)endEditor()
  config.env=id;config.source='';config.account='';selected.clear();logPage=1
 }
@@ -472,7 +516,8 @@ function duplicateCase(id){
    edit('',false,{name:c.name+' (bản sao)',envId:d.env,steps:cloneSteps(c.steps,d.inputs,d.expected)})
   },{submitLabel:'Xem và sửa bản sao'})
 }
-let caseQuery='',settingsTab=0
+let caseQuery='',caseFilter='',settingsTab=0
+function resetCaseFilters(){caseQuery='';caseFilter=''}
 function notify(text){
  const el=$('toast')
  el.textContent=text;el.hidden=false
@@ -513,7 +558,9 @@ function setup(){
  return box('<div class=row>'+select('account','Tài khoản',accounts)+select('source','Đối chiếu Excel',sources)+playbackPanel()+'</div><small>'+esc(env.url)+'</small>')
 }
 function searchBox(){
- return `<input type=search id=caseSearch class=grow aria-label="Tìm kịch bản" placeholder="Tìm tên kịch bản…" value="${esc(caseQuery)}" oninput="if(!event.isComposing)searchCases(this)" oncompositionend="searchCases(this)">`
+ return `<input type=search id=caseSearch class=grow aria-label="Tìm kịch bản" placeholder="Tìm tên kịch bản…" value="${esc(caseQuery)}" oninput="if(!event.isComposing)searchCases(this)" oncompositionend="searchCases(this)">
+ <select id=caseStatusFilter aria-label="Lọc trạng thái kịch bản" onchange="caseFilter=this.value;page==='run'?drawCaseTable():render()">
+ <option value="">Tất cả trạng thái</option>${choices(['PASS','FAIL','RETEST','NOT RUN'],caseFilter)}</select>`
 }
 function searchCases(input){
  if(page==='run'){caseQuery=input.value;drawCaseTable();return}
@@ -522,16 +569,40 @@ function searchCases(input){
  const next=$('caseSearch')
  next.focus({preventScroll:true});next.setSelectionRange(pos,pos)
 }
-function matchesCase(c){return c.name.toLocaleLowerCase().includes(caseQuery.trim().toLocaleLowerCase())}
-function caseStatus(c){
- const last=S.runs.find(r=>r.case===c.id&&r.envId===c.envId)
- return !last?badge('Chưa chạy'):last.changed?'<span class="pill amber">Đã sửa · Cần chạy lại</span>':badge(last.status)
+function caseState(last){
+ return !last?'NOT RUN':last.changed?'RETEST':resultName(last.status)
+}
+function latestCaseRuns(cases){
+ const env=new Map(cases.map(c=>[c.id,c.envId||'']))
+ const latest=new Map()
+ for(const r of S.runs){
+  if(!latest.has(r.case)&&env.get(r.case)===(r.envId||''))latest.set(r.case,r)
+ }
+ return latest
+}
+function caseList(cases){
+ const latest=latestCaseRuns(cases)
+ const query=caseQuery.trim().toLocaleLowerCase('vi')
+ const items=cases.filter(c=>(!caseFilter||caseState(latest.get(c.id))===caseFilter)&&
+  (!query||c.name.toLocaleLowerCase('vi').includes(query)))
+ return {items,latest}
+}
+function caseStatus(last){
+ const state=caseState(last)
+ const time=last?.date?'Lần chạy gần nhất · '+last.date:''
+ const hint=!last?'Chưa có kết quả trong môi trường này':last.changed?
+  'Kịch bản hoặc dữ liệu đã thay đổi · Cần chạy lại':'Xem chi tiết kết quả'
+ const title=esc([hint,time].filter(Boolean).join(' · '))
+ if(last?.id&&!last.changed)return `<button type=button class=case-state title="${title}" onclick="detail('${last.id}')">${badge(state)}</button>`
+ return `<span class=case-state title="${title}">${badge(state)}</span>`
 }
 function casePage(){
- const items=filtered(S.cases).filter(matchesCase)
+ const {items,latest}=caseList(filtered(S.cases))
  const tools='<div class=row>'+searchBox()+btn('＋ Tạo kịch bản','edit()','primary')+btn('● Ghi thao tác',"go('record')")+btn('Nhập Excel',"openImport('cases')")+link('Xuất Excel',exportURL('cases',scope))+'</div>'
- return tools+'<div id=caseSession class=editor-session></div>'+box(table(['Kịch bản','Môi trường','Bước','Gần nhất','Thao tác'],items.map(c=>[
- esc(c.name),esc(find('env',c.envId).name||'Chưa gán'),c.steps.length,caseStatus(c),
+ const header=tools+'<div id=caseSession class=editor-session></div>'
+ if(!items.length&&(caseFilter||caseQuery))return header+box('Không có kịch bản khớp bộ lọc. '+btn('Bỏ lọc','resetCaseFilters();render()'))
+ return header+box(table(['Kịch bản','Môi trường','Bước','Trạng thái','Thao tác'],items.map(c=>[
+ esc(c.name),esc(find('env',c.envId).name||'Chưa gán'),c.steps.length,caseStatus(latest.get(c.id)),
  '<div class=case-actions>'+btn('Sửa',`edit('${c.id}')`)+`<select class=more aria-label="Thao tác kịch bản" onchange="caseAction(this,'${c.id}')"><option value="">⋮</option><option value="copy">Nhân bản</option>${S.projects.length>1?'<option value="move">Chuyển dự án</option>':''}<option value="delete">Xóa</option></select></div>`
  ])))
 }
@@ -543,15 +614,15 @@ function caseAction(el,id){
 }
 function historyRows(r){return table(['Thời gian','Kịch bản','Môi trường','Kết quả','Giây',''],r.map(x=>[esc(x.date),esc(x.name)+flowLabel(x),esc(x.env),badge(x.status),x.seconds,btn('Chi tiết',`detail('${x.id}')`)]))}
 function dashboard(){
- const cases=filtered(S.cases),r=filtered(S.runs),latest=new Map()
- const environments=new Map(cases.map(c=>[c.id,c.envId||'']))
- for(const run of r)if(!latest.has(run.case)&&environments.get(run.case)===(run.envId||''))latest.set(run.case,run.changed?'':run.status)
- const n=cases.filter(c=>latest.get(c.id)).length
- const p=cases.filter(c=>latest.get(c.id)==='Đạt').length
+ const cases=filtered(S.cases),r=filtered(S.runs),latest=latestCaseRuns(cases)
+ const results=[...latest.values()].filter(run=>!run.changed)
+ const retest=latest.size-results.length
+ const n=results.length
+ const p=results.filter(run=>run.status==='Đạt').length
  const ratio=n?Math.round(p/n*1000)/10:0
  let days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);let date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');let a=r.filter(x=>x.date.startsWith(date));return [date.slice(5).split('-').reverse().join('/'),a.length,a.filter(x=>x.status==='Đạt').length]})
  let max=Math.max(1,...days.map(x=>x[1]))
- return '<div class=row>'+btn('▶ Chạy kiểm thử',"go('run')",'primary')+btn('＋ Tạo kịch bản','edit()')+btn('● Ghi thao tác',"go('record')")+'</div><div class=cards>'+['Kịch bản','Đạt','Lỗi','Chưa chạy'].map((x,i)=>box(resultName(x)+`<b style="color:${['#21304a','#099779','#da5464','#647390'][i]}">${[cases.length,p,n-p,cases.length-n][i]}</b>`)).join('')+'</div><div class=row>'+box(`<h2>Tỷ lệ đạt</h2><small>${p}/${n} kịch bản đã chạy · Lấy lần gần nhất</small><div class=ring style="background:${n?'conic-gradient(#12af90 '+ratio+'%,#f3717f 0)':'#ebeff6'}"><b>${n?ratio+'%':'—'}</b></div>`,'grow')+box('<h2>Lượt chạy trong 7 ngày</h2>'+badge('Đạt')+' '+badge('Lỗi')+'<div class=bars>'+days.map(([d,a,b])=>`<div>${a}<i style="height:${110*a/max}px;background:linear-gradient(to top,#12af90 ${100*b/(a||1)}%,#f3717f 0)"></i>${d}</div>`).join('')+'</div>','grow')+'</div>'+box('<h2>Gần đây · '+r.length+' lượt chạy</h2>'+(r.length?historyRows(r.slice(0,5)):'<p>Chưa có kết quả. Hãy tạo hoặc nhập kịch bản rồi chạy kiểm thử.</p>'))
+ return '<div class=row>'+btn('▶ Chạy kiểm thử',"go('run')",'primary')+btn('＋ Tạo kịch bản','edit()')+btn('● Ghi thao tác',"go('record')")+'</div><div class=cards>'+['Kịch bản','Đạt','Lỗi','RETEST','Chưa chạy'].map((x,i)=>box(resultName(x)+`<b style="color:${['#21304a','#099779','#da5464','#a76304','#647390'][i]}">${[cases.length,p,n-p,retest,cases.length-latest.size][i]}</b>`)).join('')+'</div><div class=row>'+box(`<h2>Tỷ lệ đạt</h2><small>${p}/${n} kịch bản đã chạy · Chỉ tính PASS và FAIL gần nhất</small><div class=ring style="background:${n?'conic-gradient(#12af90 '+ratio+'%,#f3717f 0)':'#ebeff6'}"><b>${n?ratio+'%':'—'}</b></div>`,'grow')+box('<h2>Lượt chạy trong 7 ngày</h2>'+badge('Đạt')+' '+badge('Lỗi')+'<div class=bars>'+days.map(([d,a,b])=>`<div>${a}<i style="height:${110*a/max}px;background:linear-gradient(to top,#12af90 ${100*b/(a||1)}%,#f3717f 0)"></i>${d}</div>`).join('')+'</div>','grow')+'</div>'+box('<h2>Gần đây · '+r.length+' lượt chạy</h2>'+(r.length?historyRows(r.slice(0,5)):'<p>Chưa có kết quả. Hãy tạo hoặc nhập kịch bản rồi chạy kiểm thử.</p>'))
 }
 function documentSource(doc){
  if(doc.file)return doc.file.endsWith('.pdf')?'PDF':'Word'
@@ -806,9 +877,15 @@ function resetFlows(){
 function flowList(){
  return (S.suites||[]).filter(f=>f.envId===config.env).sort((a,b)=>(a.order||0)-(b.order||0))
 }
-function visibleFlows(){
+function visibleFlows(all=flowList()){
  const term=flowSearch.trim().toLocaleLowerCase('vi')
- return flowList().filter(f=>(!priorityFilter||(f.priority||'Trung bình')===priorityFilter)&&f.name.toLocaleLowerCase('vi').includes(term))
+ return all.filter(f=>(!priorityFilter||(f.priority||'Trung bình')===priorityFilter)&&f.name.toLocaleLowerCase('vi').includes(term))
+}
+function flowAvailability(){
+ const all=flowList(),shown=visibleFlows(all)
+ const caseIds=new Set(runCases().map(c=>c.id))
+ const valid=f=>f.ids.length>0&&f.ids.every(id=>caseIds.has(id))
+ return {all,shown,valid,ready:shown.filter(valid)}
 }
 function loadFlow(id='',copy=false){
  const saved=flowList().find(f=>f.id===id)
@@ -943,7 +1020,7 @@ function drawFlowTable(){
  $('flowTable').innerHTML=flowTable()
 }
 function runFlows(which){
- const flows=visibleFlows().filter(f=>which==='selected'?flowSelection.has(f.id):which===f.id)
+ const flows=flowAvailability().ready.filter(f=>which==='selected'?flowSelection.has(f.id):which===f.id)
  if(!flows.length)return alert('Chọn luồng cần chạy.')
  return start('run',flows.flatMap(f=>f.ids),false,{suiteIds:flows.map(f=>f.id)})
 }
@@ -964,7 +1041,7 @@ function batchControls(isFlow,all,shown){
 }
 function selectVisible(isFlow,checked){
  const selection=isFlow?flowSelection:selected
- const shown=isFlow?visibleFlows():runCases().filter(matchesCase)
+ const shown=isFlow?flowAvailability().ready:caseList(runCases()).items
  for(const item of shown)checked?selection.add(item.id):selection.delete(item.id)
  isFlow?drawFlowTable():drawCaseTable()
 }
@@ -974,20 +1051,20 @@ function clearBatch(isFlow){
  isFlow?drawFlowTable():drawCaseTable()
 }
 function runSelected(){
- const cases=runCases().filter(c=>matchesCase(c)&&selected.has(c.id))
+ const cases=caseList(runCases()).items.filter(c=>selected.has(c.id))
  return start('run',cases.map(c=>c.id))
 }
 function flowTable(){
- const all=flowList(),shown=visibleFlows(),batch=batchControls(true,all,shown)
- const caseIds=new Set(runCases().map(c=>c.id))
+ const {all,shown,valid,ready}=flowAvailability()
+ const batch=batchControls(true,all.filter(valid),ready)
  const index=new Map(all.map((f,i)=>[f.id,i+1]))
  const history=flowRuns(shown)
  const rows=shown.map((f,i)=>{
   const id=f.id,p=f.priority||'Trung bình',last=history.get(id)[0]
-  const missing=f.ids.some(id=>!caseIds.has(id))
+  const missing=!valid(f)
   const status=last?.flowStatus||last?.flowResult?.split(' · ')[0]
   const result=status?badge(status):last?'Chưa tổng kết':badge('Chưa chạy')
-  return [`<input type=checkbox aria-label="Chọn ${esc(f.name)}" ${flowSelection.has(id)?'checked':''} onchange="this.checked?flowSelection.add('${id}'):flowSelection.delete('${id}');drawFlowTable()">`,
+  return [`<input type=checkbox aria-label="Chọn ${esc(f.name)}" ${missing?'disabled':flowSelection.has(id)?'checked':''} onchange="this.checked?flowSelection.add('${id}'):flowSelection.delete('${id}');drawFlowTable()">`,
    `<div class=flowOrder>${grip('suiteGrip',i,'Di chuyển '+esc(f.name))}${index.get(id)}</div>`,
    `<button type=button class=flowTitle title="Chỉnh sửa luồng" onclick="flowForm('${id}')">${esc(f.name)}</button>${missing?'<br><small class=red>Cần sửa kịch bản</small>':''}`,
    `<span class="pill priority${priorities.indexOf(p)}">${esc(p)}</span>`,f.ids.length,
@@ -996,7 +1073,7 @@ function flowTable(){
     <select class=more aria-label="Thao tác ${esc(f.name)}" onchange="suiteAction(this,'${id}')"><option value="">⋮</option><option value=copy>Nhân bản</option><optgroup label="Đổi ưu tiên">${priorities.map(x=>`<option ${x===p?'disabled':''}>${x}</option>`).join('')}</optgroup><option value=delete>Xóa luồng</option></select></div>`]
  })
  const header=[batch.head,'Thứ tự','Tên luồng','Ưu tiên','Kịch bản','Gần nhất','Thao tác']
- return `${batch.controls}
+ return `${batch.controls}${shown.length>ready.length?'<p class=amber>'+ (shown.length-ready.length)+' luồng thiếu kịch bản đã được loại khỏi lượt chạy. Bấm tên luồng để sửa.</p>':''}
  <small>Chạy từ trên xuống, mỗi luồng dùng phiên riêng. Kéo ⠿ để lưu thứ tự. ${shown.length!==all.length?'Các luồng bị ẩn giữ nguyên vị trí.':'Ưu tiên chỉ dùng để đánh dấu và lọc.'}</small>
  <div class=flowScroll>${rows.length?'<table><thead><tr>'+header.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map((row,i)=>`<tr ${dropAttrs('suiteGrip',i)}>${row.map(cell=>'<td>'+cell+'</td>').join('')}</tr>`).join('')+'</tbody></table>':'<p>'+(all.length?'Không có luồng khớp bộ lọc.':'Chưa có luồng trong môi trường này.')+'</p>'}</div>`
 }
@@ -1022,13 +1099,13 @@ function drawCaseTable(){
  $('caseTable').innerHTML=runCaseTable()
 }
 function runCaseTable(){
- const all=runCases(),cases=all.filter(matchesCase)
+ const all=runCases(),{items:cases,latest}=caseList(all)
  const batch=batchControls(false,all,cases)
- const list=table([batch.head,'Kịch bản','Bước','Gần nhất','Thao tác'],cases.map(x=>[
+ const list=table([batch.head,'Kịch bản','Bước','Trạng thái','Thao tác'],cases.map(x=>[
   `<input type=checkbox aria-label="Chọn ${esc(x.name)}" ${selected.has(x.id)?'checked':''} onchange="this.checked?selected.add('${x.id}'):selected.delete('${x.id}');drawCaseTable()">`,
-  esc(x.name),x.steps.length,caseStatus(x),btn('Chạy riêng',`start('run',['${x.id}'])`)]))
+  esc(x.name),x.steps.length,caseStatus(latest.get(x.id)),btn('Chạy riêng',`start('run',['${x.id}'])`)]))
  const note=S.cases.some(c=>!c.envId)?'<p>Có kịch bản chưa gán môi trường. Vào Kịch bản kiểm thử → Chưa gán → Sửa.</p>':''
- if(!cases.length)return batch.controls+'<p class=batch-empty>'+(all.length?'Không có kịch bản khớp từ khóa.':'Chưa có kịch bản trong môi trường này.')+'</p>'+note
+ if(!cases.length)return batch.controls+'<p class=batch-empty>'+(all.length?'Không có kịch bản khớp bộ lọc. '+btn('Bỏ lọc','resetCaseFilters();render()'):'Chưa có kịch bản trong môi trường này.')+'</p>'+note
  return batch.controls+'<div class=flowScroll>'+list+'</div>'+note
 }
 async function transferData(action,file,token=''){
@@ -1102,12 +1179,12 @@ function testDataPage(){
   ${btn('＋ Thêm biến','variableForm()','primary')}${btn('Nhập Excel','importVariables()')}
   ${env.id?link('Xuất Excel',exportURL('variables',scope)):'<button disabled title="Chọn môi trường để xuất">Xuất Excel</button>'}
  </div>
- <div class=variable-guide><strong>Dùng trong ô Giá trị</strong> · Bấm vào tên biến trong bảng để sao chép cú pháp, ví dụ <code>{{ma_phan_anh}}</code>. Khi sửa giá trị, các kịch bản cùng dự án và môi trường sẽ dùng giá trị mới ở lần chạy tiếp theo.
+ <div class=variable-guide><strong>Biến tĩnh · Sửa tại đây</strong> · Bấm vào tên biến trong bảng để sao chép cú pháp, ví dụ <code>{{ma_phan_anh}}</code>. Để lấy biến động, dùng Thu thập dữ liệu trong kịch bản. Khi sửa giá trị tĩnh, các kịch bản cùng dự án và môi trường sẽ dùng giá trị mới ở lần chạy tiếp theo.
  <details><summary>Hướng dẫn sử dụng</summary>
  <p>1. Thêm biến tên <code>ma_phan_anh</code> và nhập giá trị, ví dụ <code>PA001</code>.</p>
  <p>2. Với Nhập, Chọn hoặc Kiểm tra → Bằng, Chứa, chuyển từ Nhập tay sang Biến rồi chọn tên. Để ghép chữ với biến, dùng Nhập tay và dán cú pháp, ví dụ <code>Hồ sơ {{ma_phan_anh}}</code>.</p>
  <p>3. Khi chạy, chọn đúng môi trường. Không cần chọn nguồn Excel. Biến phân biệt chữ hoa và chữ thường. <code>{{user}}</code> và <code>{{pass}}</code> lấy từ Tài khoản.</p>
- <p>Dùng Nâng cao → Lưu biến khi cần lấy giá trị từ website trong cùng luồng. Không đặt trùng tên với biến kiểm thử.</p>
+ <p>Thu thập dữ liệu mặc định chỉ dùng trong lượt chạy. Chọn Lưu vào Dữ liệu kiểm thử để tạo hoặc cập nhật biến thường cùng tên khi kịch bản PASS. Bạn có thể sửa giá trị ở đây và dùng Biến tĩnh để chạy riêng kịch bản khác.</p>
  <p>Excel chỉ xuất các biến thường của môi trường đang chọn. Sau khi khôi phục bản sao, nhập lại các giá trị nhạy cảm.</p>
  </details></div>
  <div id=variableRows>${variableTable()}</div>`)
@@ -1240,11 +1317,11 @@ async function start(op,ids,confirmed=false,flow=null){
    await send(request)
   },{subtitle:env.name+' · '+env.url,submitLabel:'Chạy'})
  }
- await send(request);refresh()
+ await send(request);await refresh()
 }
 let draftBaseline=''
 function draftState(){
- return JSON.stringify([$('form').elements.namedItem('name').value,$('inspectEnv').value,draft,draft.map(s=>s.sourceMode==='ref'&&!s[2]),draft.map(s=>s.attachment?.ref??(s.attachment?.file?'new':!!s.attachment))])
+ return JSON.stringify([$('form').elements.namedItem('name').value,$('inspectEnv').value,draft,draft.map(s=>['ref','dynamic'].includes(s.sourceMode)&&!s[2]),draft.map(s=>s.attachment?.ref??(s.attachment?.file?'new':!!s.attachment))])
 }
 function dirtyEditor(){
  if(!$('modal').open)return false
@@ -1428,13 +1505,14 @@ function batchDetails(r){
 function failurePhoto(run,expanded=true){
  if(!run.shot)return ''
  const marked=!!run.originalShot
- const text={target:'Vị trí lỗi',parent:'Vùng chứa · Không tìm thấy phần tử',dropdown:'Danh sách · Không tìm thấy mục',none:'Không xác định được vị trí để khoanh đỏ'}
+ const text={target:'Vị trí lỗi',parent:'Vùng chứa · Không tìm thấy phần tử',dropdown:'Danh sách · Không tìm thấy mục',table:'Bảng liên quan',previous:'Vị trí vừa bấm ở bước trước',control:'Nút đã thấy ở bước trước',note:'Có chú thích · Không có vị trí cụ thể',none:'Ảnh gốc chưa đánh dấu'}
+ const tone=['parent','dropdown','table','previous','control'].includes(run.markKind)?'related':run.markKind==='target'?'target':'note'
  const label=marked?'Ảnh đánh dấu':'Ảnh lỗi'
  const photo=encodeURIComponent(run.shot)
  const toggle=marked?`<button type=button aria-pressed=true data-photo="${photo}" onclick="switchPhoto(this)">Đánh dấu</button>
   <button type=button aria-pressed=false data-photo="${encodeURIComponent(run.originalShot)}" onclick="switchPhoto(this)">Ảnh gốc</button>`:''
  return `<details class="run-tech evidence" ${expanded?'open':''}>
-  <summary>${expanded?'Ảnh lỗi':'Ảnh đính kèm'}${run.markKind?' · <span class=evidence-title>'+esc(text[run.markKind]||'')+'</span>':''}</summary>
+  <summary>${expanded?'Ảnh lỗi':'Ảnh đính kèm'}${run.markKind?' · <span class="evidence-title '+tone+'">'+esc(text[run.markKind]||'')+'</span>':''}</summary>
   <div class="row evidence-tools">${toggle}<a href="/${photo}" download>Tải ảnh</a></div>
   <div class=run-photo><img src="/${photo}" alt="${label}" title="Bấm để phóng to hoặc thu nhỏ" onclick="this.classList.toggle('zoom')" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><small hidden>Ảnh không còn khả dụng.</small></div>
  </details>`
@@ -1519,20 +1597,26 @@ function edit(id='',record=false,copy=null){
  if(caseEnv)editorEnvironment(caseEnv)
  popup('Soạn kịch bản',`<label>Tên kịch bản<input required name=name value="${esc(x.name)}"></label>
  <details><summary>Trợ lý AI · Tạo hoặc sửa các bước</summary><p>${S.ai?'Nội dung bên dưới và các bước hiện tại sẽ gửi đến OpenAI. Xóa thông tin nhạy cảm trước khi gửi.':'Cần thiết lập OPENAI_API_KEY trước khi mở ứng dụng.'}</p><textarea id=promptText placeholder="Ví dụ: Nút Tạo đơn đã đổi thành Lưu đơn. Sửa bước tương ứng."></textarea>${btn('Gửi và đề xuất','suggest(this)')}<div id=proposal></div></details>
- <label>Môi trường của kịch bản<select required name=env id=inspectEnv onchange="editorEnvironment(this.value);syncVariables()"><option value="">Chọn môi trường</option>${opts(S.env,caseEnv)}</select></label>
- <small>◎ Chọn trên website · ⌕ Kiểm tra và phân biệt các mục trùng · ⠿ Kéo đổi vị trí · ⋮ Tùy chọn bước</small>
+ <label>Môi trường của kịch bản<select required name=env id=inspectEnv onchange="editorEnvironment(this.value);draw()"><option value="">Chọn môi trường</option>${opts(S.env,caseEnv)}</select></label>
+ <small>◎ Chọn trên website · ⌕ Kiểm tra định vị · {x} Chèn biến vào đối tượng · ⠿ Kéo đổi vị trí</small>
 
  <details><summary>Hướng dẫn các bước</summary>
+ <p>Đối tượng động · Bôi đen phần cần thay rồi bấm {x}. Ví dụ <code>role=link|{{ma_don}}</code>, <code>css=[data-id="{{ma_don}}"]</code> hoặc <code>//a[text()='{{ma_don}}']</code>. Biến từ bước Thu thập dữ liệu chỉ có khi chạy đến bước đó. Không dùng tài khoản hoặc biến nhạy cảm.</p>
  <p>Trang môi trường tự mở. Bấm và Nhập tự chờ đối tượng. Dùng {{user}} và {{pass}} cho tài khoản. Nhấn F2 để thao tác trên trang, nhấn lại để chọn.</p>
  <p>Chọn nhận tên mục. Với danh sách HTML, giá trị gốc được ưu tiên để giữ tương thích. Với Angular Material, chọn ô danh sách rồi nhập tên mục.</p>
  <p>Kiểm tra tự chờ đến khi đúng hoặc hết Timeout. URL khớp chỉ kiểm tra địa chỉ. Số lượng đếm phần tử đang hiển thị.</p>
  <p>Tải tệp lên nhận ô input[type=file]. Tệp cố định lưu bản sao trên máy. Chọn khi chạy chỉ dùng tệp trong một lượt. Khi nhân bản hoặc nhập Excel, hãy chọn lại tệp nếu cần dùng cố định.</p>
- <p>Ở ô Giá trị, chọn Biến để tìm theo tên hoặc Nhập tay để gõ nội dung. Khi cần ghép chữ với biến, dùng Nhập tay, ví dụ <code>Hồ sơ {{ma_phan_anh}}</code>. Biến được lấy theo dự án và môi trường. Dùng Nâng cao → Lưu biến để lấy dữ liệu từ website trong cùng luồng.</p>
+ <p>Chọn Biến tĩnh để dùng giá trị đã lưu trong Dữ liệu kiểm thử, Biến động để lấy kết quả bước trước, hoặc Nhập tay để ghép chữ với biến, ví dụ <code>Hồ sơ {{ma_don}}</code>. Tài khoản nằm trong nhóm Biến tĩnh khi nhập.</p>
+ <p>Thu thập dữ liệu → Chọn trên website → kiểm tra giá trị → Áp dụng. Nếu có nhiều dòng, nhập nội dung duy nhất của một ô khác cùng dòng hoặc chọn biến. Đặt tên mới, ví dụ <code>ma_moi</code>, rồi dùng <code>{{ma_moi}}</code> trong cùng lượt chạy.</p>
  </details><div id=steps></div>
  <div id=refPicker popover=auto aria-label="Danh sách biến"></div>
  <div id=checkWarning class=check-warning hidden>Chưa có bước kiểm tra kết quả. <button type=button onclick="stepAction(draft.length,'before')">＋ Thêm kiểm tra</button></div>`,async d=>{
   if(x.envId&&x.envId!==d.env&&draft.some(s=>s.attachment?.ref))throw Error('Khi đổi môi trường, hãy chọn lại tệp cố định hoặc chuyển sang Chọn khi chạy.')
   if(x.envId&&x.envId!==d.env&&!copy&&!confirm('Chuyển kịch bản sang môi trường khác? Lịch sử cũ vẫn thuộc môi trường ban đầu. Để giữ cả hai phiên bản, hãy dùng Nhân bản.'))throw Error('Chưa đổi môi trường.')
+  const pending=draft.findIndex((s,i)=>$('match'+i)?.classList.contains('capture-review'))
+  if(pending>=0)throw Error('Bước '+(pending+1)+' · Hãy áp dụng hoặc hủy lựa chọn dữ liệu trước khi lưu.')
+  const missing=draft.findIndex(([a,q])=>captures(a)&&!q.trim())
+  if(missing>=0)throw Error('Bước '+(missing+1)+' · Chọn và áp dụng dữ liệu hoặc nhập đường dẫn trước ID.')
   const emptyRef=draft.findIndex(s=>usesReference(s)&&!referenceName(s[2]))
   if(emptyRef>=0){
    $('valueSource'+emptyRef).querySelector('.ref-trigger').focus()
@@ -1547,7 +1631,7 @@ function edit(id='',record=false,copy=null){
   const steps=structuredClone(draft)
   const fixedFiles=await prepareFiles(steps)
   await send({...d,op:'save',kind:'cases',id:editing,steps,fixedFiles})
-  if(page==='cases'){scope=d.env;changeEnv(d.env);caseQuery=''}
+  if(page==='cases'){scope=d.env;changeEnv(d.env);resetCaseFilters()}
  })
  const bar=$('form').querySelector('.popup-actions')
  bar.classList.add('editor-actions')
@@ -1566,11 +1650,22 @@ window.addEventListener('beforeunload',e=>{
 window.addEventListener('pagehide',()=>{
  if(editorTab)navigator.sendBeacon('/api',JSON.stringify({...editorTab,op:'endEditor'}))
 })
-const actions=['Mở','Bấm','Nhập','Chọn','Phím','Tích','Tải tệp lên','Kiểm tra']
+const actions=['Mở','Bấm','Nhập','Chọn','Phím','Tích','Tải tệp lên','Kiểm tra','Lưu biến']
+const captureSources={'Lưu biến':'Phần tử / ô nhập','Lấy mã thông báo':'Mã thông báo','Lấy ID từ URL':'ID từ URL'}
+function captures(a){return Object.hasOwn(captureSources,a)}
+const savedScope='Dữ liệu kiểm thử'
+function captureScope(i,save){
+ const step=draft[i]
+ if(save){
+  step[3]??=''
+  step[4]=savedScope
+ }else step.splice(4)
+ syncVariables()
+}
 const conditions={'Thấy':'Hiển thị','Chờ biến mất':'Không hiển thị','Bằng':'Bằng','Chứa':'Chứa','Không rỗng':'Không rỗng','Chờ chuyển trang':'URL khớp','Được bật':'Được bật','Bị vô hiệu hóa':'Bị vô hiệu hóa','Đã tích chọn':'Đã tích chọn','Số lượng':'Số lượng'}
-const advanced=['Lưu biến','Di chuột','Chờ tải trang','Chờ cố định','Chờ có thể bấm','Dữ liệu']
-const actionNames={'Mở':'Mở trang','Phím':'Nhấn phím','Tích':'Tích / Bỏ tích','Dữ liệu':'Đối chiếu Excel'}
-function usesValue(a){return ['Nhập','Chọn','Bằng','Chứa','Số lượng','Lưu biến','Tải tệp lên','Dữ liệu','Phím','Chờ cố định'].includes(a)}
+const advanced=['Di chuột','Chờ tải trang','Chờ cố định','Chờ có thể bấm','Dữ liệu']
+const actionNames={'Lưu biến':'Thu thập dữ liệu','Mở':'Mở trang','Phím':'Nhấn phím','Tích':'Tích / Bỏ tích','Dữ liệu':'Đối chiếu Excel'}
+function usesValue(a){return captures(a)||['Nhập','Chọn','Bằng','Chứa','Số lượng','Tải tệp lên','Dữ liệu','Phím','Chờ cố định'].includes(a)}
 async function prepareFiles(steps){
  const files={}
  let size=0
@@ -1604,60 +1699,88 @@ function selectFixed(i,input){
 }
 function actionFields(a,i){
  const check=Object.hasOwn(conditions,a),toggle=['Tích','Bỏ tích'].includes(a)
- const selected=check?'Kiểm tra':toggle?'Tích':a
+ const selected=captures(a)?'Lưu biến':check?'Kiểm tra':toggle?'Tích':a
  const options=list=>opts(list.map(id=>({id,name:actionNames[id]||id})),selected)
  const change=`onchange="changeAction(${i},this.value)"`
  let fields=`<label>Thao tác<select ${change}>${options(actions)}<optgroup label="Nâng cao">${options(advanced)}</optgroup></select></label>`
  if(a==='Tải tệp lên'){
   fields+=`<label>Chế độ<select onchange="uploadMode(${i},this.value)">${opts([{id:'fixed',name:'Tệp cố định'},{id:'ask',name:'Chọn khi chạy'}],draft[i].attachment?'fixed':'ask')}</select></label>`
  }
+ if(captures(a))fields+=`<label>Nguồn dữ liệu<select ${change}>${opts(Object.entries(captureSources).map(([id,name])=>({id,name})),a)}</select></label>`
  if(check||toggle){
   const list=check?conditions:{'Tích':'Tích','Bỏ tích':'Bỏ tích'}
   fields+=`<label>${check?'Điều kiện':'Trạng thái'}<select ${change}>${opts(Object.entries(list).map(([id,name])=>({id,name})),a)}</select></label>`
  }
  return fields
 }
+function captureName(input){
+ input.closest('.step-block').querySelector('.capture-hint code').textContent='{{'+(input.value||'ten_bien')+'}}'
+ syncVariables()
+}
+function suggestCaptureName(i){
+ const names=new Set(referenceOptions(i,true).map(x=>x.name))
+ for(const v of storedVariables($('inspectEnv').value))names.add(v.name)
+ for(const [a,,v] of draft)if(captures(a))names.add(v)
+ const base=draft[i][2]+'_moi'
+ let name=base
+ for(let n=2;names.has(name);n++)name=base+'_'+n
+ const input=$('captureName'+i)
+ input.value=name
+ input.dispatchEvent(new Event('input',{bubbles:true}))
+ captureName(input)
+ input.focus()
+}
 function valueField(a,v,i){
  if(a==='Tải tệp lên'&&draft[i].attachment){
   return `<label class=step-value>Tệp đính kèm<div class=fixed-picker title="${esc(v)}"><span>${esc(v||'Chưa có tệp')}</span><b>${v?'Đổi':'Chọn tệp'}</b><input type=file aria-label="Chọn tệp bước ${i+1}" onchange="selectFixed(${i},this)"></div></label>`
  }
  if(!usesValue(a))return ''
- const labels={'Chờ cố định':'Số giây chờ','Lưu biến':'Tên biến','Tải tệp lên':'Tên tệp cần chọn','Chứa':'Nội dung cần có','Bằng':'Mong đợi','Số lượng':'Số phần tử hiện','Phím':'Tên phím','Chọn':'Tên hoặc giá trị'}
- const hints={'Lưu biến':'ma_phan_anh','Tải tệp lên':'Ảnh hiện trường','Phím':'Enter','Số lượng':'1','Chọn':'Tên hiển thị'}
+ const labels={'Chờ cố định':'Số giây chờ','Tải tệp lên':'Tên tệp cần chọn','Chứa':'Nội dung cần có','Bằng':'Mong đợi','Số lượng':'Số phần tử hiện','Phím':'Tên phím','Chọn':'Tên hoặc giá trị'}
+ const hints={'Tải tệp lên':'Ảnh hiện trường','Phím':'Enter','Số lượng':'1','Chọn':'Tên hiển thị'}
  if(valueSources.includes(a))return sourceField(a,v,i,labels[a]||'Giá trị',hints[a])
- const required=['Lưu biến','Số lượng','Tải tệp lên','Phím','Chờ cố định'].includes(a)
+ const required=captures(a)||['Số lượng','Tải tệp lên','Phím','Chờ cố định'].includes(a)
  const list=['Dữ liệu','Số lượng','Phím'].includes(a)
- return `<label class=step-value>${labels[a]||'Giá trị'}<input ${a==='Chờ cố định'?'type=number min=1 max=300':''} ${required?'required':''} ${list?'list="vars'+i+'"':''} placeholder="${hints[a]||''}" value="${esc(v)}" oninput="draft[${i}][2]=this.value" ${a==='Lưu biến'?'onchange="syncVariables()"':''}>${list?'<datalist id="vars'+i+'"></datalist>':''}</label>`
+ return `<label class=step-value>${captures(a)?'Tên biến':labels[a]||'Giá trị'}<input ${a==='Chờ cố định'?'type=number min=1 max=300':''} ${required?'required':''} ${list?'list="vars'+i+'"':''} placeholder="${captures(a)?'ma_don':hints[a]||''}" value="${esc(v)}" oninput="draft[${i}][2]=this.value" ${captures(a)?`id="captureName${i}" onchange="captureName(this)"`:''}>${list?'<datalist id="vars'+i+'"></datalist>':''}</label>`
 }
 const valueSources=['Nhập','Chọn','Bằng','Chứa']
 function referenceName(value){
  return value.match(/^\{\{([A-Za-z_][\p{L}\p{N}_]*)\}\}$/u)?.[1]||''
 }
+function sourceMode(s,i){
+ if(s.sourceMode)return s.sourceMode
+ const name=referenceName(s[2])
+ if(!name)return 'manual'
+ if(draft.slice(0,i).some(([a,,v])=>captures(a)&&name===v))return 'dynamic'
+ const env=$('inspectEnv')?.value
+ if(storedVariables(env).some(v=>v.name===name))return 'ref'
+ return flowVariables(env).has(name)?'dynamic':'ref'
+}
 function usesReference(s){
- return valueSources.includes(s[0])&&(s.sourceMode?s.sourceMode==='ref':!!referenceName(s[2]))
+ return valueSources.includes(s[0])&&(s.sourceMode?s.sourceMode!=='manual':!!referenceName(s[2]))
 }
 function switchSource(i,mode){
  const s=draft[i]
- if((mode==='ref')===usesReference(s))return
- const current=s[2]
- s[2]=s.otherValue??(mode==='ref'&&referenceName(current)?current:'')
- s.otherValue=current
+ const old=sourceMode(s,i)
+ if(mode===old)return
+ s.otherValue??={}
+ s.otherValue[old]=s[2]
+ s[2]=s.otherValue[mode]??''
  s.sourceMode=mode
  const field=$('valueSource'+i)
  field.outerHTML=valueField(s[0],s[2],i)
  syncVariables()
  const control=$('valueSource'+i).querySelector('.ref-trigger,input')
  control.focus({preventScroll:true})
- if(mode==='ref')openReferences(i,control)
+ if(mode!=='manual')openReferences(i,control)
 }
 function sourceField(a,v,i,label,hint){
- const ref=usesReference(draft[i]),name=referenceName(v)
+ const mode=sourceMode(draft[i],i),ref=mode!=='manual',name=referenceName(v)
  const editor=ref
   ?`<button type=button class="ref-trigger" aria-expanded=false aria-controls=refPicker aria-label="Chọn biến bước ${i+1}" onclick="openReferences(${i},this)"><span>${esc(name||'Chọn biến…')}</span>▾</button>`
   :`<input aria-label="${label} bước ${i+1}" autocomplete=off ${a==='Chứa'?'required':''} placeholder="${hint||'Nhập giá trị'}" value="${esc(v)}" oninput="draft[${i}].sourceMode='manual';draft[${i}][2]=this.value">`
  return `<div class="step-value value-pair" id="valueSource${i}"><span>${label}</span>
   <div class=value-controls><select aria-label="Nguồn giá trị bước ${i+1}" onchange="switchSource(${i},this.value)">
-   <option value="manual" ${ref?'':'selected'}>Nhập tay</option><option value="ref" ${ref?'selected':''}>Biến</option>
+   <option value="manual" ${ref?'':'selected'}>Nhập tay</option><option value="ref" ${mode==='ref'?'selected':''}>Biến tĩnh</option><option value="dynamic" ${mode==='dynamic'?'selected':''}>Biến động</option>
   </select>${editor}</div></div>`
 }
 function storedVariables(env){
@@ -1667,27 +1790,33 @@ function flowVariables(env){
  const names=new Set()
  for(const c of S.cases||[]){
   if(!env||c.envId!==env||c.id===editing)continue
-  for(const [a,,v] of c.steps)if(a==='Lưu biến'&&v)names.add(v)
+  for(const [a,,v] of c.steps)if(captures(a)&&v)names.add(v)
  }
  return names
 }
-function referenceOptions(i){
+function referenceOptions(i,locator=false){
  const env=$('inspectEnv').value
  const items=[]
- if(draft[i][0]==='Nhập'){
+ if(!locator&&draft[i][0]==='Nhập'){
   items.push({group:'Tài khoản',name:'user',info:'Tên đăng nhập'},{group:'Tài khoản',name:'pass',info:'••••••'})
  }
  for(const v of storedVariables(env)){
-  items.push({group:'Dữ liệu kiểm thử',name:v.name,info:v.needsValue?'Cần nhập lại':v.sensitive?'••••••':v.value,disabled:v.needsValue})
+  if(locator&&v.sensitive)continue
+  items.push({group:'Tĩnh · Dữ liệu kiểm thử',name:v.name,info:v.needsValue?'Cần nhập lại':v.sensitive?'••••••':v.value,disabled:v.needsValue})
  }
- const flow=flowVariables(env)
- for(const [a,,v] of draft.slice(0,i))if(a==='Lưu biến'&&v)flow.add(v)
- for(const name of flow)items.push({group:'Biến trong luồng',name,info:'Lấy khi chạy'})
+ const previous=new Map()
+ draft.slice(0,i).forEach(([a,,v],index)=>{if(captures(a)&&v)previous.set(v,index+1)})
+ for(const [name,n] of previous)items.push({dynamic:true,group:'Động · Bước trước',name,info:'Bước '+n})
+ const stored=new Set(storedVariables(env).map(x=>x.name))
+ for(const name of flowVariables(env))if(!previous.has(name)&&!stored.has(name))items.push({dynamic:true,group:'Động · Kịch bản khác',name,info:'Cần chạy trước trong luồng'})
  return items
 }
-function openReferences(i,trigger){
- const menu=$('refPicker'),items=referenceOptions(i),step=draft[i]
- const current=referenceName(step[2])
+function openReferences(i,trigger,locator=false){
+ const menu=$('refPicker'),step=draft[i],dynamic=sourceMode(step,i)==='dynamic'
+ const items=referenceOptions(i,locator).filter(x=>locator||!!x.dynamic===dynamic)
+ const field=locator?trigger.closest('.target-field').querySelector('input'):null
+ const range=field?[field.selectionStart,field.selectionEnd]:null
+ const current=referenceName(step[locator?1:2])
  menu.innerHTML='<input type=search autocomplete=off aria-label="Tìm biến" placeholder="Tìm tên biến…"><div class=ref-results></div>'
  const input=menu.querySelector('input'),results=menu.lastElementChild
  function filter(){
@@ -1701,16 +1830,25 @@ function openReferences(i,trigger){
    }
    html+=`<button type=button data-index="${index}" aria-pressed="${item.name===current}" ${item.disabled?'disabled':''}><b>${esc(item.name)}</b><small>${esc(item.info)}</small></button>`
   })
-  const hint=query?'Không tìm thấy tên biến.':!$('inspectEnv').value?'Chọn môi trường để xem biến kiểm thử.':'Chưa có biến. Vào Dữ liệu kiểm thử để thêm.'
+  const hint=query?'Không tìm thấy tên biến.':!$('inspectEnv').value?'Chọn môi trường để xem biến kiểm thử.':dynamic&&!locator?'Thêm bước Thu thập dữ liệu trước bước này hoặc chạy kịch bản thu thập trước trong luồng.':'Chưa có biến. Vào Dữ liệu kiểm thử để thêm.'
   results.innerHTML=html||`<p>${hint}</p>`
-  if(!query&&html&&!items.some(x=>x.group==='Dữ liệu kiểm thử'))results.insertAdjacentHTML('beforeend',`<p>${hint}</p>`)
+  if(!query&&html&&!dynamic&&!locator&&items.every(x=>x.group==='Tài khoản'))results.insertAdjacentHTML('beforeend',`<p>${hint}</p>`)
   results.scrollTop=0
  }
  input.oninput=filter
  results.onclick=e=>{
   const button=e.target.closest('button[data-index]')
   if(!button||button.disabled)return
-  step[2]='{{'+items[Number(button.dataset.index)].name+'}}'
+  const token='{{'+items[Number(button.dataset.index)].name+'}}'
+  if(field){
+   menu.hidePopover()
+   const [start,end]=range
+   const next=insertLocatorToken(field.value,token,start,end)
+   setLocator(i,next)
+   field.focus({preventScroll:true})
+   return
+  }
+  step[2]=token
   trigger.dispatchEvent(new Event('input',{bubbles:true}))
   menu.hidePopover()
   syncVariables()
@@ -1748,7 +1886,32 @@ function syncVariables(){
  const missing=new Set(records.filter(x=>x.needsValue).map(x=>x.name))
  for(const name of flowVariables(env))names.add(name)
  draft.forEach(([a,,v],i)=>{
-  if(a==='Lưu biến'&&v)names.add(v)
+  if(usesLocator(a))locatorNote(i,records)
+  if(captures(a)){
+   const field=$('captureName'+i)
+   const record=records.find(x=>x.name===v)
+   const save=draft[i][4]===savedScope
+   const conflict=record&&(!save||record.sensitive)
+   const warning=record?.sensitive?'Không thể ghi đè biến nhạy cảm.':conflict?'Trùng tên biến tĩnh. Hãy chọn tên khác.':''
+   if(field?.setCustomValidity){
+    const info=field.closest('.step-block').querySelector('.capture-scope span')
+    info.classList.toggle('overwrite',!!(save&&record))
+    info.textContent=!save?'Dùng trong cùng lượt chạy.':record?.sensitive?'':record?
+     'Khi PASS, ghi đè giá trị cùng tên trong môi trường này.':
+     'Khi PASS, tạo biến thường để dùng lại. Chỉ lưu dữ liệu không nhạy cảm.'
+    field.setCustomValidity(warning)
+    const error=field.closest('.step-block').querySelector('.capture-error')
+    error.textContent=warning
+    if(conflict){
+     const suggest=document.createElement('button')
+     suggest.type='button'
+     suggest.textContent='Dùng tên mới'
+     suggest.onclick=()=>suggestCaptureName(i)
+     error.append(' ',suggest)
+    }
+   }
+   if(v&&!conflict)names.add(v)
+  }
   const list=$('vars'+i)
   if(list?.tagName==='DATALIST')list.innerHTML=[...names].map(x=>'<option value="{{'+esc(x)+'}}"></option>').join('')
   if(!usesReference(draft[i]))return
@@ -1766,13 +1929,76 @@ function stepHint(a,i){
  if(a==='Tải tệp lên')return draft[i].attachment?
   '<small>Tự dùng bản sao đã lưu trong kịch bản · Tối đa 20 MB mỗi kịch bản · Sao lưu đầy đủ có kèm tệp. Excel chỉ lưu tên.</small>':
   '<small>Đặt tên gợi nhớ. Chọn tệp thật trước mỗi lượt chạy.</small>'
- if(a==='Lưu biến')return '<small>Lưu nội dung hoặc giá trị ô. Dùng {{tên_biến}} ở các bước sau trong cùng lượt chạy luồng.</small>'
+ if(captures(a)){
+  const hint=a==='Lấy ID từ URL'?'Ví dụ /orders/42 → nhập /orders/ để lấy 42.':a==='Lấy mã thông báo'?'Chọn vùng thông báo có một mã chứa số, ví dụ Đã tạo DH-42.':'Chọn phần tử chứa dữ liệu hoặc ô nhập. Tránh chọn theo chính mã sẽ thay đổi.'
+  return `<small class=capture-hint><button type=button onclick="inspectStep(${i},'check',true)">Xem thử</button> ${hint} Dùng <code>{{${esc(draft[i][2]||'ten_bien')}}}</code>.
+   <span class=capture-scope>Phạm vi lưu
+    <select aria-label="Phạm vi lưu bước ${i+1}" onchange="captureScope(${i},this.value==='save')">
+     <option value="run">Chỉ lượt chạy này</option>
+     <option value="save" ${draft[i][4]===savedScope?'selected':''}>Lưu vào Dữ liệu kiểm thử</option>
+    </select><span aria-live=polite></span>
+   </span><strong class="capture-error red" role=alert></strong></small>`
+ }
  if(a==='Số lượng')return '<small>Nhập bộ chọn chung cho các dòng. Bấm ⌕ để đếm các phần tử đang hiển thị.</small>'
  if(a==='Chờ cố định')return '<small>Ưu tiên kiểm tra điều kiện để tiếp tục ngay khi trang sẵn sàng.</small>'
  return ''
 }
+function suggestUrl(value,base){
+ const raw=value.trim()
+ if(!raw||/[\s*{}\\]/.test(raw)||raw.startsWith('//'))return null
+ const absolute=/^https?:\/\//i.test(raw)
+ let path=raw.split(/[?#]/,1)[0],prefix=''
+ const suffix=raw.slice(path.length)
+ if(absolute){
+  try{
+   const url=new URL(raw)
+   if(url.username||url.password||url.pathname.startsWith('//'))return null
+   path=url.pathname
+   if(!base||new URL(base).origin!==url.origin)prefix=url.origin
+  }catch{return null}
+ }else if(!path.startsWith('/'))return null
+ const parts=path.split('/')
+ // Keep parent scopes (e.g. a tenant) fixed. Replace only the last plausible ID.
+ for(let n=parts.length-1;n>1;n--){
+  const id=parts[n]
+  if(!id||/^(?:page|pages|version|v|year|month|day|date|limit|offset|status|api)$/i.test(parts[n-1]))continue
+  const number=/^\d{3,}$/.test(id)&&!/^(?:19|20)\d\d$/.test(id)&&!/^(?:19|20)\d{6}$/.test(id)
+  const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
+  const hex=/^(?=.*[a-f])(?:[\da-f]{24}|[\da-f]{32})$/i.test(id)
+  const code=/^[a-z]{2,12}[-_]?\d{4,}(?:[-_]\d+)*$/i.test(id)
+  if(!number&&!uuid&&!hex&&!code)continue
+  parts[n]='*'
+  const pattern=prefix+parts.join('/')
+  return {value:pattern+suffix,preview:pattern+(suffix?' (giữ nguyên tham số và phần sau #)':'')}
+ }
+ return null
+}
+function urlSuggestionForStep(i){
+ const base=S.env?.find(e=>e.id===$('inspectEnv')?.value)?.url
+ return suggestUrl(draft[i][1],base)
+}
+function urlAdvice(i){
+ const s=draft[i]
+ if(s.keepUrl===s[1])return ''
+ const suggestion=urlSuggestionForStep(i)
+ if(!suggestion)return '<small>Nhập đường dẫn như /home, URL đầy đủ hoặc mẫu /orders/*/edit.</small>'
+ return '<div class="locator-alert url-advice" role=status><div class=grow><strong>Phát hiện ID có thể thay đổi</strong>Đề xuất <code>'+esc(suggestion.preview)+'</code></div>'+
+  '<button type=button class=primary onclick="applyUrlAdvice('+i+',true)">Áp dụng</button>'+
+  '<button type=button class=keep-url onclick="applyUrlAdvice('+i+',false)">Giữ nguyên</button></div>'
+}
+function applyUrlAdvice(i,apply){
+ const step=draft[i],field=$('steps').querySelectorAll('.target-field input')[i]
+ if(apply){
+  const suggestion=urlSuggestionForStep(i)
+  if(suggestion)setLocator(i,suggestion.value)
+ }else{
+  step.keepUrl=step[1]
+  $('urlHint'+i).innerHTML=urlAdvice(i)
+ }
+ field.focus({preventScroll:true})
+}
 function urlStepHint(steps,i){
- const hint='<small>Nhập đường dẫn như /home, URL đầy đủ hoặc mẫu **/home**.</small>'
+ const hint='<div class=url-hint id=urlHint'+i+'>'+urlAdvice(i)+'</div>'
  if(!['Thấy','Chờ hiển thị'].includes(steps[i-1]?.[0]))return hint
  return hint+`<div class="locator-info" role="status">Bước ${i} chỉ kiểm tra hiển thị. Nếu cần mở liên kết, hãy bấm vào liên kết trước khi chờ.
   <button type="button" onclick="changeAction(${i-1},'Bấm')">Đổi bước ${i} thành Bấm</button></div>`
@@ -1783,8 +2009,10 @@ function changeAction(i,a){
  if(a==='Tải tệp lên')s.attachment={}
  else delete s.attachment
  if(['Chờ cố định','Chờ tải trang'].includes(a)||[a,s[0]].includes('Chờ chuyển trang'))s[1]=''
- const keepValue=['Bằng','Chứa'].includes(a)&&['Bằng','Chứa'].includes(s[0])
+ if((a==='Lấy ID từ URL')!==(s[0]==='Lấy ID từ URL'))s[1]=''
+ const keepValue=captures(a)&&captures(s[0])||['Bằng','Chứa'].includes(a)&&['Bằng','Chứa'].includes(s[0])
  if(!keepValue){s[2]='';delete s.sourceMode;delete s.otherValue}
+ if(!captures(a))s.splice(4)
  if(a==='Chờ cố định'||a==='Dữ liệu')s.length=3
  s[0]=a;draw()
 }
@@ -1861,16 +2089,34 @@ function stepAction(i,action){
  if(block)block.scrollIntoView({block:'nearest'})
 }
 function locatorQuality(query){
- if(/:nth-(?:last-)?(?:of-type|child)\s*\(|^css=html\s*>|^css=.*\s>\s|^(?:xpath=)?\/html(?:\/|\[)|^(?:xpath=|\/\/).*\[\s*\d+\s*\]|^css=#(?:mat-|cdk-|ng-).*\d/i.test(query))return 'low'
+ if(locatorRisk.classify(query))return 'low'
  if(/^(role=|label=|hint=|css=#\S+$|css=\[(?:data-test(?:id)?|data-cy)=|css=[\w-]+\[(?:formcontrolname|routerlink|href)=)/.test(query))return 'high'
  return 'medium'
 }
-function locatorSummary(query,verified=true){
+function locatorWarning(query,signals=[]){
+ const reason=locatorRisk.classify(query)
+ const hints={
+  position:'Phụ thuộc vị trí. Nếu thứ tự thay đổi, có thể chọn nhầm. Ưu tiên nhãn hoặc thuộc tính riêng.',
+  id:'ID hoặc lớp CSS có thể được tạo lại khi tải trang. Ưu tiên nhãn, vai trò hoặc data-testid cố định.',
+  state:'Phụ thuộc trạng thái giao diện. Hãy chọn thuộc tính giữ nguyên sau khi bấm.',
+  route:'Liên kết chứa mã hoặc tham số có thể thay đổi. Dùng {x} cho mã bản ghi hoặc chọn tên liên kết.',
+  code:'Có thể chứa mã bản ghi. Nếu mã thay đổi theo dữ liệu, dùng {x} để thay phần mã bằng biến.',
+  value:'Có thể chứa ngày giờ, tỷ lệ hoặc bộ đếm. Chọn nhãn cố định và kiểm tra giá trị ở bước riêng.'
+ }
+ if(reason)return '<span class=locator-alert role=status><b>Cần lưu ý</b> · '+hints[reason]+'</span>'
+ if(!Array.isArray(signals))return ''
+ const labels={id:'ID',attribute:'thuộc tính',class:'lớp CSS',route:'đường dẫn',code:'mã bản ghi',value:'nội dung'}
+ const found=Object.keys(labels).filter(key=>signals.includes(key)).map(key=>labels[key])
+ if(!found.length)return ''
+ return '<span class="locator-alert avoided" role=status><b>Có thể thay đổi · '+found.join(', ')+'</b> · '+
+  (query?'Chưa thấy dấu hiệu này trong cách định vị đang chọn.':'Ưu tiên nhãn hoặc thuộc tính cố định.')+'</span>'
+}
+function locatorSummary(query,verified=true,signals=[]){
  const level=locatorQuality(query)
  const [tone,title]=level==='low'?['red','Thấp']:level==='high'?['ok','Cao']:['amber','Trung bình']
  return '<span class="pill '+tone+'" title="Ước tính theo cách định vị">Độ ổn định · '+title+'</span>'+
   (verified?'<span>✓ Khớp duy nhất</span>':'')+
-  (level==='low'?'<span class=weak>Dễ lỗi khi giao diện thay đổi. Hãy thử chọn nút hoặc nhãn gần nhất.</span>':'')
+  locatorWarning(query,signals)
 }
 function isPickerMarkup(value){
  return /^\s*<[a-z][\w-]*(?:\s[^>]*)?>[\s\S]*<\/[\w-]+>\s*$/i.test(value)||/^\s*<input\s[^>]*>\s*$/i.test(value)
@@ -1879,13 +2125,13 @@ function reviewLocator(out,result,choose){
  const query=result.options[0]
  if(!query){
   out.className='match locator-review'
-  out.textContent='Chưa tìm được cách nhận diện duy nhất. Hãy thử chọn nhãn hoặc nút khác.'
+  out.innerHTML='Chưa tìm được cách nhận diện duy nhất. Hãy thử chọn nhãn hoặc nút khác.'+locatorWarning('',result.risks)
   return
  }
- if(!result.requiresConfirmation&&locatorQuality(query)!=='low')return choose(0)
+ if(!result.requiresConfirmation&&locatorRisk.classify(query)!=='position')return choose(0)
  out.className='match locator-review'
  out.innerHTML='<strong>Đã tìm thấy phần tử.</strong> Bấm “Dùng đường dẫn này” để điền vào ô Đối tượng. Nếu bố cục đổi, đường dẫn theo vị trí có thể chọn nhầm.'+
-  '<details><summary>Xem đường dẫn theo vị trí</summary><code>'+esc(query)+'</code></details>'+
+  locatorWarning('',result.risks)+'<details><summary>Xem đường dẫn theo vị trí</summary><code>'+esc(query)+'</code></details>'+
   '<div class=row><button type=button>Chọn lại</button><button type=button>Dùng đường dẫn này</button></div>'
  const [retry,accept]=out.querySelectorAll('button')
  retry.onclick=()=>out.closest('.step-block').querySelector('.step-tools button').click()
@@ -1913,58 +2159,245 @@ function addMarkupCopy(out,html){
  }
  out.append(button)
 }
+function rowCondition(q){
+ const key=q.match(/@role="rowheader"\]\[normalize-space\(\.\)=("[^"]*"|'[^']*'|concat\(.*?\))\]\]/)?.[1]
+ if(!key)return ''
+ if(!key.startsWith('concat('))return key.slice(1,-1)
+ return Array.from(key.matchAll(/"([^"]*)"/g),m=>m[1]).join('"')
+}
+function captureField(i,q){
+ const title=!q?'Chọn trên website':rowCondition(q)?'Đã chọn theo dòng · Đổi':'Đã chọn dữ liệu · Đổi'
+ return `<div class=capture-main><span>Dữ liệu cần lấy</span><button type=button class=capture-pick onclick="inspectStep(${i},'pick')">◎ ${title}</button></div>`
+}
+function captureAdvanced(i,q){
+ return `<details class=capture-extra><summary>Nâng cao · Định vị phần tử</summary>
+  <div class=target-field><input aria-label="Định vị bước ${i+1}" placeholder="CSS, XPath hoặc nhãn" value="${esc(q)}" oninput="draft[${i}][1]=this.value;clearMatch(${i});this.closest('.step-block').querySelector('.capture-main').outerHTML=captureField(${i},this.value)"></div></details>`
+}
 function draw(){
  $('steps').innerHTML=draft.map(([a,q,v,t=''],i)=>{
   if(a==='Chờ hiển thị')a='Thấy'
-  const fixed=a==='Chờ cố định',url=a==='Chờ chuyển trang',noTarget=fixed||a==='Chờ tải trang'
+  const collecting=captures(a)&&usesLocator(a),urlId=a==='Lấy ID từ URL',fixed=a==='Chờ cố định',url=a==='Chờ chuyển trang',noTarget=fixed||a==='Chờ tải trang'
   const base=S.timeouts[url?'url':['Mở','Chờ tải trang'].includes(a)?'load':'element']
   const noTimeout=fixed||a==='Dữ liệu'
-  return `<div class=step-block><div class="step ${usesValue(a)?'has-value':''} ${Object.hasOwn(conditions,a)||['Tích','Bỏ tích','Tải tệp lên'].includes(a)?'has-condition':''}"><button type=button class=step-grip title="Kéo để đổi vị trí hoặc dùng phím ↑ ↓" aria-label="Di chuyển bước ${i+1}" onpointerdown="dragStep(event,${i})" onkeydown="if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();moveStep(${i},${i}+(event.key==='ArrowUp'?-1:1))}">${i+1}</button>
+  return `<div class=step-block><div class="step ${usesValue(a)?'has-value':''} ${captures(a)||Object.hasOwn(conditions,a)||['Tích','Bỏ tích','Tải tệp lên'].includes(a)?'has-condition':''}"><button type=button class=step-grip title="Kéo để đổi vị trí hoặc dùng phím ↑ ↓" aria-label="Di chuyển bước ${i+1}" onpointerdown="dragStep(event,${i})" onkeydown="if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();moveStep(${i},${i}+(event.key==='ArrowUp'?-1:1))}">${i+1}</button>
    ${actionFields(a,i)}
-   <div class=target-field ${noTarget?'hidden':''}><label>${url?'URL đích hoặc mẫu':'Đối tượng'}<input ${noTarget?'disabled':'required'} placeholder="${url?'/home':a==='Dữ liệu'?'Khóa Excel':a==='Mở'?'Đường dẫn':'Đối tượng'}" value="${esc(q)}" oninput="draft[${i}][1]=this.value;clearMatch(${i})"></label>${toolsForStep(a,i)}</div>
+   ${collecting?captureField(i,q):`<div class=target-field ${noTarget?'hidden':''}><label>${urlId?'Đường dẫn trước ID':url?'URL đích hoặc mẫu':'Đối tượng'}<input ${noTarget?'disabled':'required'} placeholder="${urlId?'/orders/':url?'/home':a==='Dữ liệu'?'Khóa Excel':a==='Mở'?'Đường dẫn':'Đối tượng'}" value="${esc(q)}" oninput="draft[${i}][1]=this.value;clearMatch(${i})"></label>${toolsForStep(a,i)}</div>`}
    ${valueField(a,v,i)}
    <label class=step-time ${noTimeout?'hidden':''}>Timeout (s)<input type=number min=1 max=300 ${noTimeout?'disabled':''} placeholder="${noTimeout?'—':base}" value="${esc(t)}" oninput="draft[${i}][3]=this.value"></label>
    <select class=more aria-label="Tùy chọn bước ${i+1}" onchange="stepAction(${i},this.value);this.value=''"><option value="">⋮</option><option value=before>Chèn trước</option><option value=after>Chèn sau</option><option value=copy>Nhân bản</option><option value=delete>Xóa bước</option></select></div>
    ${stepHint(a,i)}
-   <div class=match id="match${i}">${!noTarget&&!url&&a!=='Dữ liệu'&&locatorQuality(q)==='low'?'<div class=locator-info>'+locatorSummary(q,false)+'</div>':''}</div></div>`
+   ${collecting?captureAdvanced(i,q):''}
+   ${usesLocator(a)?`<div id="locatorNote${i}" class=locator-note></div>`:''}
+   <div class=match id="match${i}">${collecting&&locatorRisk.classify(q)?'<span class=locator-alert>Định vị có thể thay đổi theo dữ liệu. Hãy chọn lại trên website.</span>':!noTarget&&!url&&!collecting&&a!=='Dữ liệu'&&locatorQuality(q)==='low'?'<div class=locator-info>'+locatorSummary(q,false)+'</div>':''}</div></div>`
  }).join('')
  syncVariables()
  const warning=$('checkWarning')
  if(warning?.id==='checkWarning')warning.hidden=!draft.length||draft.some(([a])=>Object.hasOwn(conditions,a)||['Chờ hiển thị','Dữ liệu'].includes(a))
 }
 function usesLocator(a){
- return !['Mở','Dữ liệu','Chờ tải trang','Chờ chuyển trang','Chờ cố định'].includes(a)
+ return !['Lấy ID từ URL','Mở','Dữ liệu','Chờ tải trang','Chờ chuyển trang','Chờ cố định'].includes(a)
+}
+function locatorRanges(q){
+ if(q.startsWith('role='))return q.includes('|')?[[q.indexOf('|')+1,q.length]]:[]
+ if(/^(label|hint)=/.test(q))return [[q.indexOf('=')+1,q.length]]
+ if(/^css=#(?:[\w-]*|\{\{\w+\}\})$/.test(q))return [[5,q.length]]
+ if(q.startsWith('css=')){
+  const parts=q.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|=([\w-]+)(?=\])/g)
+  return Array.from(parts,m=>[m.index+1,m.index+m[0].length-(m[1]?0:1),!!m[1]])
+ }
+ if(/^(xpath=|\/\/|\(\/\/|\/html\/)/.test(q)){
+  return Array.from(q.matchAll(/"([^"]*)"|'([^']*)'/g),m=>[m.index+1,m.index+m[0].length-1])
+ }
+ return [[0,q.length]]
+}
+function replaceLocatorPart(q,token,start,end,[a,b,quote]){
+ const mark=quote?'"':''
+ return q.slice(0,a)+mark+q.slice(a,start)+token+q.slice(end,b)+mark+q.slice(b)
+}
+function insertLocatorToken(q,token,start,end){
+ const ranges=locatorRanges(q)
+ const range=ranges.find(([a,b])=>a<=start&&end<=b)||(ranges.length===1&&start===end?ranges[0]:null)
+ if(!range)return q.slice(0,start)+token+q.slice(end)
+ const [a,b]=range
+ if(start!==end)return replaceLocatorPart(q,token,start,end,range)
+ const value=q.slice(a,b)
+ if(value.includes('{{')&&!referenceName(value)){
+  const pos=Math.max(a,Math.min(b,start))
+  return replaceLocatorPart(q,token,pos,pos,range)
+ }
+ return replaceLocatorPart(q,token,a,b,range)
+}
+function setLocator(i,q){
+ const input=$('steps').querySelectorAll('.target-field input')[i]
+ input.value=q
+ input.dispatchEvent(new Event('input',{bubbles:true}))
+}
+function locatorSuggestions(q,records){
+ if(!q||q.includes('{{')||locatorRisk.classify(q)==='position'||isPickerMarkup(q))return []
+ const choices=[]
+ for(const range of locatorRanges(q)){
+  const [a,b]=range
+  const text=q.slice(a,b)
+  if(q.startsWith('css=')&&text.includes('\\'))continue
+  for(const v of records){
+   if(v.sensitive||!v.value?.trim())continue
+   const start=text.indexOf(v.value),end=start+v.value.length
+   if(start<0||start!==text.lastIndexOf(v.value))continue
+   if(text!==v.value&&(v.value.length<3||/[\p{L}\p{N}_]/u.test((text[start-1]||'')+(text[end]||''))))continue
+   choices.push({query:replaceLocatorPart(q,'{{'+v.name+'}}',a+start,a+end,range)})
+  }
+ }
+ return choices
+}
+function locatorNote(i,records=storedVariables($('inspectEnv')?.value),alternatives=[]){
+ const note=$('locatorNote'+i)
+ if(!note?.classList)return
+ const step=draft[i],q=step[1]
+ const names=[...new Set(Array.from(q.matchAll(/\{\{([A-Za-z_][\p{L}\p{N}_]*)\}\}/gu),m=>m[1]))]
+ note.closest('.step-block').querySelector('.target-field').classList.toggle('dynamic',!!names.length)
+ note.replaceChildren()
+ const key=captures(step[0])&&rowCondition(q)
+ if(key&&!names.length){
+  note.textContent='Dòng có ô bằng “'+key+'”'
+  return
+ }
+ if(names.length){
+  const labels=names.map(name=>{
+   const record=records.find(v=>v.name===name)
+   if(record?.sensitive||/^(user|pass)$/i.test(name))return '<span class=amber>Không dùng '+esc(name)+' trong Đối tượng</span>'
+   if(record)return 'Biến · '+esc(name)
+   const saved=draft.slice(0,i).some(([a,,v])=>captures(a)&&v===name)
+   if(saved||flowVariables($('inspectEnv').value).has(name))return esc(name)+' · Kiểm tra khi chạy '+(saved?'đến bước này':'luồng')
+   return '<span class=amber>Thiếu biến '+esc(name)+'</span>'
+  })
+  note.innerHTML=(key?'Dòng có ô bằng '+esc(key)+' · ':'')+labels.join(' · ')
+  return
+ }
+ if(captures(step[0])||step.keepLocator===q)return
+ const choices=locatorSuggestions(q,records)
+ if(!choices.length){
+  for(const candidate of alternatives){
+   choices.push(...locatorSuggestions(candidate,records))
+   if(choices.length)break
+  }
+ }
+ if(!choices.length)return
+ const options=choices.map((v,k)=>({id:String(k),name:v.query}))
+ note.innerHTML='Gợi ý '+(choices.length===1?'<code>'+esc(choices[0].query)+'</code>':'<select aria-label="Chọn đề xuất định vị">'+opts(options,'0')+'</select>')+
+  '<button type=button>Dùng biến</button><button type=button class=keep-static>Giữ cố định</button>'
+ const [use,keep]=note.querySelectorAll('button')
+ use.onclick=()=>setLocator(i,choices[Number(note.querySelector('select')?.value||0)].query)
+ keep.onclick=()=>{step.keepLocator=q;note.replaceChildren()}
 }
 function toolsForStep(a,i){
  if(!usesLocator(a))return ''
- return `<div class=step-tools><button type=button title="Chọn trên website" onclick="inspectStep(${i},'pick')">◎</button><button type=button id="check${i}" title="Kiểm tra định vị" aria-label="Kiểm tra" onclick="inspectStep(${i},'check')">⌕</button></div>`
+ return `<div class=step-tools><button type=button title="Chọn trên website" onclick="inspectStep(${i},'pick')">◎</button><button type=button id="check${i}" title="Kiểm tra định vị" aria-label="Kiểm tra" onclick="inspectStep(${i},'check')">⌕</button><button class=locator-var type=button aria-expanded=false aria-controls=refPicker title="Chèn biến vào đối tượng" aria-label="Biến đối tượng bước ${i+1}" onclick="openReferences(${i},this,true)">{x}</button></div>`
 }
 function clearMatch(i){
+ if(draft[i][0]==='Chờ chuyển trang'){
+  delete draft[i].keepUrl
+  $('urlHint'+i).innerHTML=urlAdvice(i)
+  return
+ }
  const node=$('match'+i)
  if(!node)return
+ node.oninput=null
  if($('check'+i))$('check'+i).hidden=false
  node.className='match'
  node.replaceChildren()
+ if(usesLocator(draft[i][0])){
+  locatorNote(i)
+  node.innerHTML=locatorWarning(draft[i][1])
+ }
  if(usesLocator(draft[i][0])&&isPickerMarkup(draft[i][1])){
   node.className='match locator-review'
   node.textContent='HTML dùng để gửi hỗ trợ. Bấm ◎ để chọn trực tiếp hoặc nhập CSS, XPath vào ô Đối tượng.'
  }
 }
+function rowQuery(template,key){
+ key=key.trim()
+ if(!key)throw Error('Nhập nội dung của một ô khác trên dòng cần lấy.')
+ if(key.includes('{{')&&!referenceName(key))throw Error('Chọn một biến hoặc nhập đúng nội dung ô.')
+ const literal=!key.includes('"')?'"'+key+'"':!key.includes("'")?"'"+key+"'":
+  'concat('+key.split('"').map(part=>'"'+part+'"').join(`, '"', `)+')'
+ return template.replace('__QA_ROW_KEY__',()=>literal)
+}
+function reviewCapture(i,out,r){
+ const automatic=r.options[0],row=r.row
+ const sources=referenceOptions(i,true).filter(x=>!x.disabled)
+ const choices=sources.map(x=>({id:'{{'+x.name+'}}',name:(x.dynamic?'Động · ':'Tĩnh · ')+x.name}))
+ const label=automatic?'Tự động · Khớp duy nhất':row?'Cần điều kiện để nhận diện dòng':'Chưa có cách định vị ổn định'
+ out.className='match capture-review'
+ out.innerHTML=`<div><b>${label}</b> · Giá trị vừa chọn <output>${esc(r.preview||'(trống)')}</output></div>
+  ${r.risks?.length?'<span>Giá trị có thể thay đổi. Hãy kiểm tra lại sau khi dữ liệu cập nhật.</span>':''}
+  ${automatic&&row?'<label><input type=checkbox> Chọn dòng theo điều kiện</label>':''}
+  ${row?`<div class=row-rule>
+    <div>Chọn dòng có một ô khác khớp chính xác với</div>
+    <div class=row><select aria-label="Nguồn điều kiện dòng">${opts([{id:'manual',name:'Nhập tay'},...choices],'manual')}</select>
+    <input type=text placeholder="Ví dụ tên đơn duy nhất" aria-label="Nội dung ô cùng dòng"></div>
+    <small>Ưu tiên biến đã dùng lúc tạo bản ghi. Nhiều dòng khớp sẽ báo lỗi.</small></div>`:''}
+  ${!automatic&&!row?'<span>Chọn riêng vùng chứa dữ liệu hoặc thử nguồn ID từ URL. Công cụ chưa thay đổi bước này.</span>':''}
+  <div role=status></div>
+  <div class=row><button type=button class=primary>Áp dụng</button><button type=button>Chọn lại</button><button type=button>Hủy</button></div>`
+ const [apply,retry,cancel]=out.querySelectorAll('button')
+ const rule=out.querySelector('.row-rule'),toggle=out.querySelector('[type=checkbox]')
+ const source=rule?.querySelector('select'),input=rule?.querySelector('input'),status=out.querySelector('[role=status]')
+ let verified=''
+ function reset(){
+  const byRow=!!row&&(!automatic||toggle.checked)
+  if(rule){rule.hidden=!byRow;input.hidden=source.value!=='manual'}
+  verified=byRow?'':automatic
+  status.textContent=''
+  apply.hidden=!row&&!automatic
+  apply.textContent=byRow?'Xem thử dòng':'Áp dụng'
+ }
+ out.oninput=reset
+ reset()
+ cancel.onclick=()=>{out.oninput=null;clearMatch(i)}
+ retry.onclick=()=>{out.oninput=null;inspectStep(i,'pick')}
+ apply.onclick=async()=>{
+  try{
+   if(!verified){
+    const key=source.value==='manual'?input.value:source.value
+     if(key.trim()&&key.trim()===r.preview.trim())throw Error('Hãy chọn một ô khác. Dùng chính giá trị cần lấy sẽ làm bước này phụ thuộc vào mã cũ.')
+    const query=rowQuery(row,key)
+    const dynamic=sources.some(x=>x.dynamic&&x.name===referenceName(key))
+    if(dynamic){
+     status.textContent='Biến động chỉ có khi chạy luồng. Công cụ sẽ kiểm tra đúng một kết quả lúc chạy.'
+    }else{
+     const value=await inspectStep(i,'check',true,{query})
+     if(value===undefined)return
+     status.textContent='Kết quả khớp · '+value
+    }
+    verified=query
+    apply.textContent='Áp dụng'
+    return
+   }
+   const summary=status.textContent||'Đã chọn · '+(r.preview||'Phần tử đang trống')
+   out.oninput=null
+   setLocator(i,verified)
+   out.className='match locator-info'
+   out.textContent=summary
+   const name=$('captureName'+i)
+   if(!name.value||!name.validity.valid)name.focus()
+  }catch(error){status.textContent=error.message}
+ }
+}
 let inspector=null
 $('modal').addEventListener('close',()=>{if(inspector){inspector.cancel=true;if(inspector.token)send({op:'stop',token:inspector.token})}})
-async function inspectStep(i,op){
+async function inspectStep(i,op,preview=false,trial=null){
  if(inspector)return
- const env=$('inspectEnv').value,query=draft[i][1],out=$('match'+i),note=$('inspectNote')
+ const env=$('inspectEnv').value,query=trial?.query??draft[i][1],out=$('match'+i),note=$('inspectNote')
  if(!env)return alert('Hãy chọn môi trường cho kịch bản.')
  if(op==='check'&&!query.trim())return alert('Nhập đối tượng cần kiểm tra.')
  if(op==='check'&&isPickerMarkup(query))return clearMatch(i)
  const session=inspector={cancel:false}
  const controls=[...$('form').querySelectorAll('button,input,select,textarea')].filter(x=>!x.disabled)
  controls.forEach(x=>x.disabled=true)
- clearMatch(i)
+ if(!trial)clearMatch(i)
  note.innerHTML='<span class=grow>'+(editorTab?'Đang kết nối với tab hiện tại…':'Đang mở Chrome…')+'</span>'+btn(op==='pick'?'Dừng chọn':'Dừng kiểm tra','cancelInspect()','red')
  try{
-  const started=await send({op,env,query,action:draft[i][0],editorKey:editorTab?.editorKey})
+  const started=await send({op,env,query,preview,action:draft[i][0],editorKey:editorTab?.editorKey})
   editorTab={editorKey:started.editorKey,env,project:currentProject}
   session.token=started.token
   if(session.cancel)await send({op:'stop',token:session.token})
@@ -1976,36 +2409,51 @@ async function inspectStep(i,op){
   }while(state.busy)
   if(session.cancel||!out.isConnected)return
   const r=state.result
+  if(trial){
+   if(!r||!('preview' in r))throw Error(state.message)
+   return r.preview
+  }
   if(!r){out.className='match red';out.textContent=state.message;return}
   if(r.cancelled){out.textContent='Đã hủy chọn. Giữ nguyên đối tượng.';return}
+  if(r.capture){reviewCapture(i,out,r);return}
+  if('preview' in r){out.className='match locator-info';out.textContent='Xem thử · '+r.preview;return}
   if(r.collection){out.textContent='Đang hiển thị '+r.count+' phần tử.';return}
   if('fileInput' in r){out.textContent=r.fileInput?'Đã tìm thấy ô tải tệp.':'Hãy chọn ô tải tệp input[type=file].';return}
   if(op==='check'&&!r.options){
    out.className=r.visible?'match locator-info':'match red'
    if(r.visible){
-    out.innerHTML=locatorSummary(query)
+    out.innerHTML=locatorSummary(query,true,r.risks)
     if(r.count>1)out.insertAdjacentHTML('beforeend','<span>Chỉ 1 đang hiện · Bỏ qua '+(r.count-1)+' bản ẩn</span>')
    }else if(!r.count)out.textContent='Không tìm thấy trên trang hiện tại. Kiểm tra lại trang hoặc chọn lại.'
    else if(r.count>1&&draft[i][0]==='Chờ biến mất')out.textContent='Có '+r.count+' đối tượng khớp. Bước chờ biến mất cần định vị riêng từng đối tượng.'
    else out.textContent=r.count+' đối tượng đang ẩn.'
    return
   }
-  const list=r.options
+ const list=r.options
+ if(!r.requiresConfirmation){
+  const better=list.findIndex(q=>locatorQuality(q)==='high')
+  if(better>0&&locatorQuality(list[0])==='low')list.unshift(...list.splice(better,1))
+ }
   const input=$('steps').querySelectorAll('.target-field input')[i]
   function choose(j){
    const q=list[j]
    draft[i][1]=input.value=q
+   locatorNote(i,storedVariables(env),list)
    out.className='match locator-info'
-   out.innerHTML=locatorSummary(q)
+   out.innerHTML=locatorSummary(q,true,r.risks)
    if(r.matched)out.insertAdjacentHTML('beforeend','<span>Đã chọn 1 trong '+r.matched+' kết quả</span>')
    addMarkupCopy(out,r.markup)
    if(list.length<2)return
-   const options=list.map((value,k)=>({id:String(k),name:(k?'':'Đề xuất · ')+value}))
+   const options=list.map((value,k)=>({id:String(k),name:(locatorRisk.classify(value)?'⚠ Cần xem lại · ':k?'':'Đề xuất · ')+value}))
    out.insertAdjacentHTML('beforeend','<details><summary>Cách định vị khác ('+(list.length-1)+')</summary><select aria-label="Cách định vị">'+opts(options,String(j))+'</select></details>')
    out.querySelector('select').onchange=e=>choose(Number(e.target.value))
   }
   reviewLocator(out,r,choose)
   if(out.classList.contains('locator-review'))addMarkupCopy(out,r.markup)
+ }catch(error){
+  if(trial)throw error
+  out.className='match red'
+  out.textContent=error.message
  }finally{
   note.replaceChildren()
   controls.forEach(x=>x.disabled=false)
@@ -2030,7 +2478,7 @@ async function suggest(b){
  b.disabled=true
  try{let steps=await send({op:'ai',prompt:JSON.stringify(draft)+'\n'+$('promptText').value})
  if(!b.isConnected)return
- proposed=steps;$('proposal').innerHTML=table(['Thao tác','Đối tượng','Giá trị','Timeout (s)'],steps.map(a=>[...a.slice(0,3),a[3]||'Mặc định'].map(esc)))+btn('Thay các bước hiện tại',"applyProposed();$('proposal').innerHTML=''")
+ proposed=steps;$('proposal').innerHTML=table(['Thao tác','Đối tượng','Giá trị','Timeout (s)','Phạm vi lưu'],steps.map(a=>[...a.slice(0,3),a[3]||'Mặc định',captures(a[0])?a[4]||'Chỉ lượt chạy này':''].map(esc)))+btn('Thay các bước hiện tại',"applyProposed();$('proposal').innerHTML=''")
  }finally{b.disabled=false}
 }
 refresh()

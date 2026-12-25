@@ -9,12 +9,30 @@ def test_dialogs():
                job=dict(busy=False,steps=[],message=''),timeouts=dict(load=30,element=10,url=30),
                env=[],archived=[],accounts=[],bugs=[],cases=[],docs=[],sources=[],runs=[],suites=[])
     saved=[]
+    selection={}
     def respond(route):
+        if route.request.url=='http://localhost/locator-risk.js':
+            return route.fulfill(content_type='text/javascript',path=Path(__file__).parents[1]/'web'/'locator-risk.js')
         if route.request.url=='http://localhost/':
             return route.fulfill(content_type='text/html; charset=utf-8',body=html)
         if route.request.url=='http://localhost/api':
             data=route.request.post_data_json
             if data['op']=='state': return route.fulfill(json=state)
+            if data['op'] in ('pick','check'):
+                selection.clear()
+                if data['action']=='Lưu biến':
+                    if data['op']=='pick':
+                        selection.update(capture=True,options=[],row='xpath=//tr[td=__QA_ROW_KEY__]//a',preview='DH-567')
+                    else:
+                        assert data['preview'] and data['query']=='xpath=//tr[td="{{ma_pa}}"]//a'
+                        selection.update(preview='DH-567')
+                return route.fulfill(json=dict(token='test',editorKey='demo'))
+            if data['op']=='inspectStatus':
+                if selection:return route.fulfill(json=dict(busy=False,message='OK',result=selection))
+                return route.fulfill(json=dict(busy=False,message='OK',result=dict(
+                    options=['role=link|INV-000421','css=[data-testid=invoice]'],risks=['id','code'])))
+            if data['op']=='editorStatus': return route.fulfill(json=dict(active=True))
+            if data['op']=='endEditor': return route.fulfill(json={})
             saved.append(data)
             return route.fulfill(json={})
         route.abort()
@@ -102,13 +120,65 @@ def test_dialogs():
             assert page.locator('.step').evaluate_all(
                 'steps=>steps.every(e=>e.scrollWidth<=e.clientWidth+2)'),width
         ref=page.locator('#valueSource1')
-        assert ref.locator('select').input_value()=='ref'
+        assert not page.locator('.capture-extra input').is_visible()
+        page.locator('.capture-pick').click()
+        review=page.locator('#match0')
+        review.locator('output').wait_for()
+        assert review.locator('output').inner_text()=='DH-567'
+        assert page.evaluate('draft[0][1]')=='css=#value'
+        review.locator('select').select_option('{{ma_pa}}')
+        review.get_by_text('Xem thử dòng',exact=True).click()
+        review.get_by_text('Áp dụng',exact=True).click()
+        assert page.evaluate('draft[0][1]')=='xpath=//tr[td="{{ma_pa}}"]//a'
+        page.evaluate("""() => {
+            draft[0][1]='xpath=//tr[./*[self::td or @role="rowheader"][normalize-space(.)="{{ma_pa}}"]]//a'
+            draw()
+        }""")
+        assert 'Dòng có ô bằng {{ma_pa}}' in page.locator('#locatorNote0').inner_text()
+        page.evaluate("reviewCapture(0,$('match0'),{options:['css=#value'],preview:'NEW-456'})")
+        review.get_by_text('Áp dụng',exact=True).click()
+        assert page.evaluate('draft[0][1]')=='css=#value'
+        page.evaluate('endEditor()')
+        target=page.locator('.target-field input').nth(1)
+        page.locator('.step').nth(1).get_by_title('Chọn trên website').click()
+        page.locator('#match1 .locator-alert.avoided').wait_for()
+        assert target.input_value()=='css=[data-testid=invoice]'
+        assert 'ID' in page.locator('#match1 .locator-alert').inner_text()
+        page.locator('#match1 summary').click()
+        page.locator('#match1 select').select_option('1')
+        assert target.input_value()=='role=link|INV-000421'
+        assert 'mã bản ghi' in page.locator('#match1 .locator-alert').inner_text()
+        page.evaluate('endEditor()')
+        target.fill('role=link|{{ma_pa}}')
+        assert page.locator('#match1 .locator-alert').count()==0
+        target.fill('css=#mat-input-25')
+        assert 'ID' in page.locator('#match1 .locator-alert').inner_text()
+        target.fill('css=button[data-code=PA001]')
+        page.locator('#locatorNote1').get_by_text('Dùng biến',exact=True).click()
+        assert target.input_value()=='css=button[data-code="{{ma_pa}}"]'
+        target.fill('role=link|PA001')
+        page.locator('#locatorNote1').get_by_text('Dùng biến',exact=True).click()
+        assert target.input_value()=='role=link|{{ma_pa}}'
+        target.fill('role=link|Đơn PA001')
+        target.evaluate("el=>el.setSelectionRange(el.value.length-5,el.value.length)")
+        page.get_by_label('Biến đối tượng bước 2').click()
+        refs=page.locator('#refPicker')
+        for word in ('hidden','user','pass','prod_only','other_project'):
+            assert word not in refs.inner_text(),word
+        refs.get_by_text('code',exact=True).click()
+        assert target.input_value()=='role=link|Đơn {{code}}'
+        target.fill('css=#query')
+        assert ref.locator('select').input_value()=='dynamic'
         assert ref.locator('.ref-trigger span').inner_text()=='code'
         ref.locator('button').click()
         picker=page.locator('#refPicker')
         picker.wait_for()
+        assert 'code' in picker.inner_text() and 'ma_pa' not in picker.inner_text()
+        page.keyboard.press('Escape')
+        ref.locator('select').select_option('ref')
         text=picker.inner_text()
-        for word in ('code','user','pass','ma_pa','PA001','hidden','••••••'):
+        assert 'code' not in text
+        for word in ('user','pass','ma_pa','PA001','hidden','••••••'):
             assert word in text,word
         for word in ('prod_only','other_project','never show'):
             assert word not in text,word
@@ -148,6 +218,21 @@ def test_dialogs():
         modal.wait_for(state='hidden')
         assert saved[-1]['steps'][2]==['Chứa','css=#status','OK']
         assert saved[-1]['steps'][1]==['Nhập','css=#query','{{ma_pa}}']
+        page.evaluate("""()=>{
+            S.env=[{id:'staging',name:'Stage'}]
+            S.variables=['order_id','alternate'].map(name=>({name,value:'PA001',envId:'staging'}))
+            S.job.recordEnv='staging'
+            S.job.steps=[['Thấy','role=gridcell|PA001',''],['Bấm','role=link|PA001','']]
+            edit(null,true)
+        }""")
+        assert page.locator('#locatorNote1 option').count()==2
+        page.locator('#locatorNote1 select').select_option('1')
+        page.locator('#locatorNote1').get_by_text('Dùng biến',exact=True).click()
+        page.locator('#locatorNote0').get_by_text('Giữ cố định',exact=True).click()
+        assert page.evaluate('draft.map(s=>s[1])')==['role=gridcell|PA001','role=link|{{alternate}}']
+        modal.locator('[name=name]').fill('Recorded')
+        modal.locator('[type=submit]').click()
+        modal.wait_for(state='hidden')
         page.evaluate("config.env='staging'; S.env=[{id:'staging',name:'Staging',url:'http://localhost/demo'}]; S.cases=[{id:'sample',envId:'staging',steps:[['Tải tệp lên','css=#file','Ảnh']]}]; start('run',['sample'])")
         modal.locator('input[type=file]').set_input_files(dict(name='demo.txt',mimeType='text/plain',buffer=b'abc'))
         modal.locator('[type=submit]').click()
@@ -178,6 +263,30 @@ def test_dialogs():
             return start('run',['c'])
         }""")
         assert saved[-1]['op']=='run' and 'files' not in saved[-1]
+        page.evaluate("""()=>{
+            S.env=[{id:'s',name:'Demo',url:'https://shop.example/'}]
+            edit('',false,{envId:'s',name:'URL',steps:[['Chờ chuyển trang','/items/123456','']]})
+        }""")
+        field=modal.locator('.target-field input').first
+        notice=modal.locator('.url-advice')
+        assert notice.locator('code').inner_text()=='/items/*'
+        notice.get_by_text('Giữ nguyên',exact=True).click()
+        assert field.input_value()=='/items/123456' and not notice.count()
+        page.evaluate('draw()')
+        assert not notice.count()
+        field.fill('https://shop.example/vi/chi-tiet/6b2dd60a3e6d01606f676e00')
+        assert notice.locator('code').inner_text()=='/vi/chi-tiet/*',ascii(notice.inner_text())
+        for width in (375,820,1366):
+            page.set_viewport_size(dict(width=width,height=780))
+            assert modal.evaluate('d=>d.scrollWidth<=d.clientWidth+1'),width
+        field.fill('/orders/550e8400-e29b-41d4-a716-446655440000/edit?view=private#tab')
+        assert 'private' not in notice.inner_text()
+        notice.get_by_text('Áp dụng',exact=True).click()
+        assert field.input_value()=='/orders/*/edit?view=private#tab'
+        assert not notice.count()
+        modal.locator('[type=submit]').click()
+        modal.wait_for(state='hidden')
+        assert saved[-1]['steps'][0][1]=='/orders/*/edit?view=private#tab'
         page.evaluate("edit('',false,{name:'Chưa kiểm tra',steps:[['Bấm','OK','']]})")
         assert page.locator('#checkWarning').is_visible()
         page.locator('#checkWarning button').click()

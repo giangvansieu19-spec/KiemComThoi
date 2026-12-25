@@ -8,9 +8,10 @@ import openpyxl, requests
 import qa_backup
 import qa_steps as steps_api
 import qa_variables
-from qa_evidence import capture, shot_files
+from qa_evidence import PreviousControl, capture, shot_files
+from qa_steps import origin
 from qa_backup import PROJECT_KINDS, DOCUMENT_FILE
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Locator, sync_playwright
 
 ROOT=Path(__file__).resolve().parent
 WEB=ROOT/'web'
@@ -99,7 +100,7 @@ def secret(s,read=False):
 actions=['Mở','Bấm','Nhập','Chọn','Thấy','Bằng','Dữ liệu','Phím',
          'Chờ cố định','Chờ hiển thị','Chờ biến mất','Chờ tải trang','Chờ chuyển trang','Chờ có thể bấm',
          'Chứa','Không rỗng','Được bật','Bị vô hiệu hóa','Đã tích chọn','Số lượng',
-         'Lưu biến','Tích','Bỏ tích','Tải tệp lên','Di chuột']
+         *steps_api.CAPTURES,'Tích','Bỏ tích','Tải tệp lên','Di chuột']
 def wait_settings():
     return get('settings','timeouts') or dict(element=30,load=60,url=60)
 
@@ -112,24 +113,23 @@ def timeout_for(step,settings):
     a=step[0]
     if a=='Dữ liệu': return None
     if a=='Chờ cố định': return seconds(step[2])
-    if len(step)==4 and step[3]!='': return seconds(step[3])
+    if len(step)>=4 and step[3]!='': return seconds(step[3])
     return settings['load' if a in ('Mở','Chờ tải trang') else 'url' if a=='Chờ chuyển trang' else 'element']
 
 def validate(steps):
     if not isinstance(steps,list) or not 1<=len(steps)<=200: raise ValueError('Cần 1–200 bước')
     for s in steps:
-        if not isinstance(s,list) or len(s) not in (3,4) or not all(isinstance(x,str) for x in s) or s[0] not in actions:
+        if not isinstance(s,list) or (len(s) not in (3,4) and not steps_api.saves_capture(s)) or not all(isinstance(x,str) for x in s) or s[0] not in actions:
             raise ValueError('Bước không hợp lệ '+str(s))
         if s[0] not in ('Chờ cố định','Chờ tải trang') and not s[1].strip():
             raise ValueError('Thiếu đối tượng cho bước '+s[0])
-        if len(s)==4 and s[3]: seconds(s[3])
+        if len(s)>=4 and s[3]: seconds(s[3])
+        if steps_api.saves_capture(s): qa_variables.check_name(s[2])
         if s[0]=='Chờ cố định': seconds(s[2])
         steps_api.validate_value(s[0],s[2])
+        steps_api.validate_locator(s[0],s[1])
     return steps
-def origin(url):
-    u=urlsplit(url)
-    if u.scheme not in ('http','https') or not u.hostname or u.username: raise ValueError('URL không hợp lệ')
-    return u.scheme,u.hostname,u.port if u.port is not None else (443 if u.scheme=='https' else 80)
+
 
 def login_origin(url):
     scheme,host,port=origin(url)
@@ -138,20 +138,30 @@ def login_origin(url):
 
 def url_wait_target(base, value):
     value=value.strip()
-    if value.startswith('*') or urlsplit(value).scheme:
+    raw=urlsplit(value)
+    absolute=bool(raw.scheme)
+    # A standalone * in the path denotes exactly one non-empty segment.
+    # Keep other glob forms (including **) on Playwright's matcher.
+    parts=raw.path.split('/')
+    single=('*' in parts and all(p=='*' or '*' not in p for p in parts)
+            and '*' not in raw.query+raw.fragment+raw.netloc and not re.search(r'[{}\\]',value))
+    if value.startswith('*') or (absolute and not single):
         return value,value
     target=urljoin(base,value)
-    site=origin(base)
+    site=origin(target if absolute else base)
     if origin(target)!=site:
         raise ValueError('Đường dẫn tương đối phải thuộc môi trường đang chọn')
-    if '*' in value:
+    if '*' in value and not single:
         return target,target
     wanted=urlsplit(target)
+    path=wanted.path.removesuffix('/')
+    pattern=re.compile('/'.join('[^/]+' if part=='*' else re.escape(part) for part in path.split('/'))) if single else None
     def matches(url):
         try:
             current=urlsplit(url)
+            actual=current.path.removesuffix('/')
             return (origin(url)==site
-                    and current.path.removesuffix('/')==wanted.path.removesuffix('/')
+                    and (bool(pattern.fullmatch(actual)) if pattern else actual==path)
                     and ('?' not in value.split('#')[0] or current.query==wanted.query)
                     and ('#' not in value or current.fragment==wanted.fragment))
         except ValueError:
@@ -188,14 +198,15 @@ def fill_account(loc,env,value):
         field.fill(value)
     finally:
         field.dispose()
-def target(page,q):
-    if q.startswith(('xpath=','//','(//','/html/')): return page.locator(q if q.startswith('xpath=') else 'xpath='+q)
-    if q.startswith('role='):
+def target(page,template,variables=None):
+    q=steps_api.locator_value(template,variables or {})
+    if template.startswith(steps_api.XPATH_PREFIXES): return page.locator(q if q.startswith('xpath=') else 'xpath='+q)
+    if template.startswith('role='):
         role,_,name=q[5:].partition('|')
         return page.get_by_role(role,name=name,exact=True)
-    if q.startswith('css='): return page.locator(q)
-    if q.startswith('label='): return page.get_by_label(q[6:],exact=True)
-    if q.startswith('hint='): return page.get_by_placeholder(q[5:],exact=True)
+    if template.startswith('css='): return page.locator(q)
+    if template.startswith('label='): return page.get_by_label(q[6:],exact=True)
+    if template.startswith('hint='): return page.get_by_placeholder(q[5:],exact=True)
     return page.get_by_text(q,exact=True)
 
 def visible_only(page,loc):
@@ -203,8 +214,8 @@ def visible_only(page,loc):
     try: return loc.filter(visible=True)
     except TypeError: return loc.and_(page.locator('css=:visible'))
 
-def action_target(page,query,action):
-    loc=target(page,query)
+def action_target(page,query,action,variables=None):
+    loc=target(page,query,variables)
     return loc if action in ('Chờ biến mất','Tải tệp lên') else visible_only(page,loc)
 
 def choose_option(page,loc,value,timeout):
@@ -303,18 +314,24 @@ def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None,varia
     n=0
     loc=None
     a=q=''
+    previous=PreviousControl()
     protected=getattr(variables,'protected',False)
     private=set()
+    pending={}
+    outputs=qa_variables.outputs(case['steps'])
     try:
         if flow: result.update(flow)
-        refs=qa_variables.references(case['steps'])
-        if refs:
+        refs=qa_variables.references(case['steps'],inputs_only=True)
+        if refs or outputs:
             records=variable_map(owner(case),env['id'])
+            qa_variables.check_writers(case['steps'],records)
             runtime=variables if isinstance(variables,qa_variables.Runtime) else qa_variables.Runtime()
             protected=protected or any(records[name]['sensitive'] for name in refs.intersection(records))
             private=runtime.load(records.values(),refs,secret)
             protected=runtime.protected
             if runtime is not variables: variables.update(runtime)
+        if outputs and protected:
+            raise ValueError('Không lưu dữ liệu thu thập từ phiên dùng biến nhạy cảm.')
         if not flow or flow['position']==1:
             page.goto(env['url'],wait_until='domcontentloaded')
         for n,step in enumerate(case['steps'],1):
@@ -330,7 +347,6 @@ def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None,varia
             started=time.monotonic()
             try:
                 job['message']=f"{case['name']} · Bước {n} · {a}"
-                if a=='Lưu biến': variables.pop(v,None)
                 sensitive_input=False
                 if steps_api.accepts_variables(a,v):
                     sensitive_input=bool(private.intersection(steps_api.VARIABLE.findall(v)))
@@ -363,8 +379,27 @@ def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None,varia
                     metric['actual']=clean(actual)
                     if actual!=v: raise steps_api.Mismatch(actual)
                     continue
-                loc=action_target(page,q,a)
-                if a=='Bấm': loc.click()
+                if a in steps_api.CAPTURES:
+                    metric['expected']='Thu thập {{'+v+'}}'
+                    if a!='Lấy ID từ URL': loc=action_target(page,q,a,variables)
+                    variables.pop(v,None)
+                    value=steps_api.collect(page,loc,a,q,metric['timeout'],stop,env['url'])
+                    if steps_api.saves_capture(step):
+                        if pwd and pwd in value:
+                            protected=True
+                            raise ValueError('Không lưu dữ liệu chứa mật khẩu.')
+                        if origin(page.url)!=origin(env['url']):
+                            raise ValueError('Chỉ lưu dữ liệu từ đúng môi trường đang chạy.')
+                        pending[v]=(value,n)
+                    variables[v]=value
+                    metric['actual']='Đã lấy {{'+v+'}}'
+                    continue
+                loc=action_target(page,q,a,variables)
+                track_next=(not protected and n<len(case['steps']) and
+                            case['steps'][n][0] in ('Chờ chuyển trang','Chờ tải trang','Thấy','Chờ hiển thị'))
+                if a=='Bấm':
+                    if track_next: previous.remember(page,loc,a,n)
+                    loc.click()
                 elif a=='Di chuột': loc.hover()
                 elif a in ('Tích','Bỏ tích'): loc.set_checked(a=='Tích')
                 elif a=='Tải tệp lên':
@@ -385,15 +420,14 @@ def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None,varia
                     else: loc.fill(v)
                 elif a=='Chọn': choose_option(page,loc,v,metric['timeout'])
                 elif a=='Phím': loc.press(v)
-                elif a in ('Thấy','Chờ hiển thị'): loc.wait_for()
+                elif a in ('Thấy','Chờ hiển thị'):
+                    loc.wait_for()
+                    if track_next: previous.remember(page,loc,a,n)
                 elif a=='Chờ biến mất': loc.wait_for(state='hidden')
                 elif a=='Chờ có thể bấm': loc.click(trial=True)
                 elif a in steps_api.READS:
                     actual=steps_api.read_until(loc,a,v,metric['timeout'],stop)
-                    if a=='Lưu biến':
-                        variables[v]=actual
-                        metric['actual']='Đã lưu {{'+v+'}}'
-                    else: metric['actual']=clean(actual)
+                    metric['actual']=clean(actual)
                 else: raise ValueError('Thao tác chưa được hỗ trợ.')
             except Exception:
                 metric['status']='Lỗi'
@@ -402,9 +436,27 @@ def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None,varia
                 metric['ms']=round((time.monotonic()-started)*1000)
                 if metric['status']!='Lỗi':
                     metric['status']='Đạt'
-                    if a not in steps_api.READS and a not in ('Dữ liệu','Chờ chuyển trang'):
+                    if a not in steps_api.READS and a not in steps_api.CAPTURES and a not in ('Dữ liệu','Chờ chuyển trang'):
                         metric['actual']=metric['expected']
+        if pending:
+            try:
+                if stop.is_set(): raise ValueError('Đã dừng, chưa cập nhật Dữ liệu kiểm thử.')
+                save_captures(owner(case),env['id'],pending)
+            except Exception:
+                n=max(index for _,index in pending.values())
+                metric=metrics[n-1]
+                metric.update(status='Lỗi',actual='Chưa lưu vào Dữ liệu kiểm thử')
+                a,q=case['steps'][n-1][:2]
+                loc=None
+                raise
+            for name,(_,index) in pending.items():
+                metrics[index-1]['actual']='Đã lưu {{'+name+'}} vào Dữ liệu kiểm thử'
+            if isinstance(variables,qa_variables.Runtime):
+                variables.failed_outputs.difference_update(outputs)
     except Exception as e:
+        if isinstance(variables,qa_variables.Runtime):
+            variables.failed_outputs.update(outputs)
+        for name in outputs: variables.pop(name,None)
         raw=str(e)
         msg=(raw.replace(pwd,'***') if pwd else raw)[:4000]
         result['failureGroup']=steps_api.failure_group(a,e)
@@ -424,8 +476,10 @@ def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None,varia
                 metric['actual']='Không hoàn tất'
         result.update(failedStep=n,status='Lỗi',error=f'Bước {n} · '+msg)
         if not protected:
-            result.update(capture(page,DATA,loc,a,q,n))
+            timeout=metrics[n-1]['timeout'] if n and 'Timeout' in raw else None
+            result.update(capture(page,DATA,loc,a,q,n,previous=previous,timeout=timeout))
     finally:
+        previous.clear()
         if protected:
             result['protected']=True
             for metric in metrics:
@@ -441,15 +495,36 @@ def run_case(browser,case,config,playback=(0,0),shared_page=None,flow=None,varia
         if ctx: ctx.close()
     return result
 
+def picker_script():
+    rules=(WEB/'locator-risk.js').read_text(encoding='utf8')
+    picker=(WEB/'picker.js').read_text(encoding='utf8')
+    return '(()=>{\n'+rules+';\n'+picker+'\n})()'
+
+def locator_hints(element):
+    # The site can replace functions in the page. Accept known categories only.
+    try:
+        options={'timeout':800} if isinstance(element,Locator) else {}
+        flags=element.evaluate('e=>window.__qaRisks?.(e)',**options)
+    except Exception:
+        return {}
+    allowed=('id','attribute','class','route','code','value')
+    risks=[key for key in allowed if key in flags] if isinstance(flags,list) else []
+    return {'risks':risks} if risks else {}
+
 def inspect_page(page,env,data,initial=True):
     page.set_default_timeout(wait_settings()['load']*1000)
     picking=data['op']=='pick'
     if initial:
-        page.add_init_script(path=WEB/'picker.js')
+        page.add_init_script(script=picker_script())
         page.goto(env['url'],wait_until='domcontentloaded')
     action=data.get('action','Thấy')
     if not picking:
-        loc=target(page,data['query'])
+        if action in steps_api.CAPTURES and data.get('preview'):
+            query=data['query']
+            loc=None if action=='Lấy ID từ URL' else action_target(page,query,action,data.get('locatorVariables'))
+            value=steps_api.collect(page,loc,action,query,2,stop,env['url'])
+            return dict(preview=value[:160]+('…' if len(value)>160 else ''))
+        loc=target(page,data['query'],data.get('locatorVariables'))
         if action=='Số lượng':
             return dict(count=visible_only(page,loc).count(),collection=True)
         for _ in range(30):
@@ -459,12 +534,15 @@ def inspect_page(page,env,data,initial=True):
         if action=='Tải tệp lên' and count==1:
             return dict(count=1,fileInput=loc.evaluate("e=>e.matches('input[type=file]')"))
         if count<=1:
-            return dict(count=count,visible=count==1 and loc.is_visible())
+            return dict(count=count,visible=count==1 and loc.is_visible(),**(locator_hints(loc) if count else {}))
         shown=visible_only(page,loc)
         visible_count=shown.count()
         if visible_count<=1 or action=='Chờ biến mất':
             return dict(count=count,visibleCount=visible_count,
-                        visible=visible_count==1 and action!='Chờ biến mất')
+                        visible=visible_count==1 and action!='Chờ biến mất',
+                        **(locator_hints(shown) if visible_count==1 else {}))
+        if data.get('locatorVariables'):
+            raise ValueError(f'Có {visible_count} phần tử khớp biến. Hãy bổ sung điều kiện để định vị duy nhất.')
         if visible_count>100:
             raise ValueError(f'Có {visible_count} phần tử đang hiện. Dùng nút ◎ để chọn chính xác hơn.')
     page.bring_to_front()
@@ -496,7 +574,10 @@ def pick_element(page,action='Thấy'):
             if page.is_closed(): break
             continue
         try:
+            if action in ('Lưu biến','Lấy mã thông báo'):
+                return capture_target(page,element,action)
             candidates=element.evaluate('(e)=>window.__qaCandidates(e)')
+            hints=locator_hints(element)
             result=verified_locators(page,element,candidates,action)
             try:
                 markup=element.evaluate('(e)=>window.__qaMarkup(e)')
@@ -504,9 +585,36 @@ def pick_element(page,action='Thấy'):
                 markup=''
         finally:
             element.dispose()
-        return dict(options=result,requiresConfirmation=bool(result and positional_locator(result[0])),
+        return dict(options=result,**hints,requiresConfirmation=bool(result and positional_locator(result[0])),
                     markup=markup if isinstance(markup,str) and len(markup)<=24000 else '')
     raise ValueError('Đã hủy hoặc hết thời gian chọn.')
+
+def capture_target(page,element,action):
+    raw=steps_api.capture_value(element.evaluate(steps_api.READ_VALUE),action)
+    data=element.evaluate('e=>window.__qaCaptureTargets(e)')
+    choices=data.get('candidates',[])
+    candidates=[q for q in choices[:42] if isinstance(q,str) and q.startswith(('css=','label='))
+                and len(q)<500 and not positional_locator(q) and '{{' not in q]
+    row,base=data.get('row',''),data.get('base','')
+    if (row.startswith('xpath=') and row.count('__QA_ROW_KEY__')==1 and len(row)<1500
+            and base.startswith('xpath=') and len(base)<1500):
+        loc=action_target(page,base,action)
+        match=loc.evaluate_all("""(nodes,e)=>{
+            const row=e.closest('tr,mat-row,[role=row]')
+            return {valid:nodes.includes(e)&&nodes.filter(n=>row.contains(n)).length===1,
+                    multiple:nodes.length>1}
+        }""",element)
+        if match['valid']:
+            # Per-record IDs may look stable while only identifying today's row.
+            candidates=[] if match['multiple'] else [base]
+        else:
+            row=''
+    else:
+        row=''
+    options=verified_locators(page,element,candidates,action)
+    return dict(capture=True,options=options,row=row,preview=raw[:160]+('…' if len(raw)>160 else ''),
+                **locator_hints(element))
+
 
 def positional_locator(query):
     return bool(re.search(r':nth-(?:last-)?(?:of-type|child)\s*\(|^css=html\s*>|^css=.*\s>\s|^(?:xpath=)?/html(?:/|\[)|^(?:xpath=|//).*\[\s*\d+\s*\]',query,re.I))
@@ -714,7 +822,7 @@ def excel(kind, records=None):
         w.append(['Khóa','Giá trị'])
         w.append(['DH01','Đã thanh toán'])
     else:
-        w.append(['Kịch bản','Thao tác','Đối tượng','Giá trị','Timeout (giây)'])
+        w.append(['Kịch bản','Thao tác','Đối tượng','Giá trị','Timeout (giây)','Phạm vi lưu'])
         for r in (rows('cases') if records is None else records) if kind=='cases' else [dict(name='Tìm kiếm',steps=[['Nhập','hint=Tìm kiếm','Hà Nội'],['Bấm','Tìm',''],['Thấy','Hà Nội','']])]:
             for s in r['steps']: w.append([r['name'],*s])
     for row in w:
@@ -730,6 +838,7 @@ def ai(d):
     prompt="""Viết kịch bản QA. Trả duy nhất JSON {"steps":[["Bấm","Lưu","",""]]}.
 Mỗi bước 4 chuỗi: hành động, đối tượng, giá trị, timeout (trống hoặc 1-300 giây). Giữ timeout cũ nếu không yêu cầu đổi. Hành động hợp lệ Mở (đường dẫn), Bấm, Nhập, Chọn (value), Thấy, Bằng, Dữ liệu (khóa Excel), Phím, Chờ biến mất, Chờ có thể bấm, Chờ chuyển trang (đối tượng là URL hoặc mẫu **/home**), Chờ tải trang (không đối tượng), Chờ cố định (không đối tượng, giá trị là số giây 1-300).
 Có thể dùng Chứa, Không rỗng, Được bật, Bị vô hiệu hóa, Đã tích chọn, Số lượng (đếm phần tử hiển thị), Tích, Bỏ tích, Di chuột, Tải tệp lên (giá trị là tên gợi nhớ, không phải đường dẫn), Lưu biến (giá trị là tên biến, dùng {{ten_bien}} trong giá trị bước sau).
+Các bước Lưu biến, Lấy mã thông báo, Lấy ID từ URL có thể có chuỗi thứ 5 "Dữ liệu kiểm thử" để lưu khi kịch bản PASS. Giữ nguyên phạm vi lưu của bước cũ. Mặc định bước mới chỉ dùng trong lượt chạy, không thêm chuỗi thứ 5 nếu người dùng không yêu cầu lưu lâu dài.
 Đối tượng là chữ chính xác hoặc role=button|Tên, label=nhãn, hint=placeholder, css=selector. Dùng {{user}}, {{pass}} cho đăng nhập. Chọn nhận tên hiển thị hoặc value. Ưu tiên kiểm tra kết quả nghiệp vụ sau thao tác. Sửa theo mô tả nếu có bước cũ."""
     r=requests.post('https://api.openai.com/v1/chat/completions',headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY']},json=dict(model=os.getenv('QA_MODEL','gpt-4o-mini'),response_format={'type':'json_object'},messages=[dict(role='system',content=prompt),dict(role='user',content=d['prompt'])]),timeout=60)
     r.raise_for_status()
@@ -951,6 +1060,7 @@ def check_run(d,pid):
     if not d.get('ids'): raise ValueError('Chọn kịch bản trước khi chạy.')
     inputs=variable_map(pid,key)
     defined=set(inputs)
+    protected=False
     for case_id in d['ids']:
         case=scoped('cases',case_id,pid)
         if case.get('envId')!=key:
@@ -960,6 +1070,12 @@ def check_run(d,pid):
         if not source and any(s[0]=='Dữ liệu' for s in case['steps']):
             raise ValueError('Hãy chọn nguồn dữ liệu của môi trường này.')
         qa_variables.check_writers(case['steps'],inputs)
+        if not d.get('flow'): protected=False
+        protected=protected or any(inputs[name]['sensitive'] for name in qa_variables.references(case['steps']).intersection(inputs))
+        outputs=qa_variables.outputs(case['steps'])
+        if outputs:
+            if protected: raise ValueError('Không lưu dữ liệu thu thập từ phiên dùng biến nhạy cảm. Chọn Chỉ lượt chạy này.')
+            check_capture_names(pid,key,outputs)
         steps_api.check_inputs(case,defined if d.get('flow') else set(inputs),d.get('files',{}))
         for name in qa_variables.references(case['steps']).intersection(inputs):
             if inputs[name]['sensitive'] and not inputs[name].get('secret'):
@@ -976,11 +1092,39 @@ def export_rows(kind,pid,env_id):
 def variable_map(pid,env):
     return {v['name']:v for v in rows('variables') if owner(v)==pid and v['envId']==env}
 
+def preview_variables(query,pid,env):
+    names=steps_api.locator_names('Thấy',query)
+    records=variable_map(pid,env) if names else {}
+    if any(records.get(k,{}).get('sensitive') for k in names):
+        raise ValueError('Không dùng biến nhạy cảm trong Đối tượng.')
+    values={k:records[k]['value'] for k in names if k in records}
+    steps_api.locator_value(query,values)
+    return values
+
 def mark_data_changes(con,cases,names):
     # The revision is opaque. Never store variable values in case definitions.
     if not names: return
-    affected=[(uid(),case['id']) for case in cases if names.intersection(qa_variables.references(case.get('steps',[])))]
+    affected=[(uid(),case['id']) for case in cases if names.intersection(qa_variables.references(case.get('steps',[]),inputs_only=True))]
     con.executemany("UPDATE items SET v=json_set(v,'$.dataRevision',?) WHERE k='cases' AND id=?",affected)
+
+def check_capture_names(pid,env,names,exclude=None):
+    reserved=dict.fromkeys(names,{})
+    for case in export_rows('cases',pid,env):
+        if case['id']==exclude: continue
+        try:
+            qa_variables.check_writers(case['steps'],reserved)
+        except ValueError as exc:
+            raise ValueError(case['name']+' · '+str(exc)) from exc
+
+def save_captures(pid,env,values):
+    existing=variable_map(pid,env)
+    pending={}
+    for name,(value,_) in values.items():
+        old=existing.get(name,{})
+        if old.get('sensitive'): raise ValueError('Không ghi đè biến nhạy cảm '+name+'.')
+        item=dict(name=name,value=value,note=old.get('note',''))
+        pending[name]=qa_variables.make_record(item,old,pid,env,secret)
+    write_variables(existing,export_rows('cases',pid,env),pending)
 
 def manage_variables(d,pid):
     env=required_env(d)['id']
@@ -1016,6 +1160,10 @@ def manage_variables(d,pid):
             raise ValueError('Tên biến đã tồn tại trong dự án và môi trường này.')
         pending[name]=qa_variables.make_record(item,old,pid,env,secret)
     if not pending: raise ValueError('Không có biến để nhập.')
+    write_variables(existing,cases,pending)
+    return dict(count=len(pending))
+
+def write_variables(existing,cases,pending):
     for case in cases: qa_variables.check_writers(case.get('steps',[]),pending)
     changed={name for name,v in pending.items() if any(
         existing.get(name,{}).get(field)!=v.get(field) for field in ('sensitive','value','secret'))}
@@ -1023,7 +1171,6 @@ def manage_variables(d,pid):
         con.executemany("INSERT OR REPLACE INTO items VALUES(?,'variables',?)",
                         [(v['id'],dump(v)) for v in pending.values()])
         mark_data_changes(con,cases,changed)
-    return dict(count=len(pending))
 
 def api(d):
     global editor
@@ -1133,6 +1280,8 @@ def api(d):
         if op in ('record','run','pick','check'):
             inspecting=op in ('pick','check')
             if inspecting: env=required_env(d)
+            if op=='check':
+                d['locatorVariables']=preview_variables(d['query'],pid,env['id'])
             if op=='run':
                 prepare_run(d,pid)
             job['project']=pid
@@ -1179,10 +1328,11 @@ def api(d):
             elif k=='cases' and ext=='.xlsx':
                 groups={}
                 book=openpyxl.load_workbook(io.BytesIO(raw),read_only=True,data_only=True)
-                for row in book.active.iter_rows(min_row=2,max_col=5,values_only=True):
+                columns=6 if book.active.cell(1,6).value=='Phạm vi lưu' else 5
+                for row in book.active.iter_rows(min_row=2,max_col=columns,values_only=True):
                     if all(x is None for x in row): continue
                     name,*s=['' if x is None else str(x) for x in row]
-                    if not s[-1]: s.pop()
+                    while len(s)>3 and not s[-1]: s.pop()
                     if not name.strip(): raise ValueError('Thiếu tên kịch bản')
                     groups.setdefault(name,[]).append(s)
                 if not groups: raise ValueError('Tệp trống')
@@ -1200,6 +1350,8 @@ def api(d):
             if old.get('dataRevision'): v['dataRevision']=old['dataRevision']
             v['steps']=validate(d['steps'])
             qa_variables.check_writers(v['steps'],variable_map(pid,v['envId']))
+            outputs=qa_variables.outputs(v['steps'])
+            if outputs: check_capture_names(pid,v['envId'],outputs,v['id'])
             steps_api.save_case_files(DATA,v,old,d.get('fixedFiles',{}),put)
             return {'id':v['id']}
         elif k=='env':
@@ -1259,6 +1411,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get('Host')!=HOST: return self.send_error(403)
         if self.path in ('/','/demo'): return self.send((WEB/('index.html' if self.path=='/' else 'demo.html')).read_bytes(),'text/html;charset=utf-8')
+        if self.path=='/locator-risk.js': return self.send((WEB/'locator-risk.js').read_bytes(),'text/javascript;charset=utf-8')
         name=self.path[1:]
         filename,_,query=name.partition('?')
         if filename in ('variables.xlsx','variables-sample.xlsx'):
