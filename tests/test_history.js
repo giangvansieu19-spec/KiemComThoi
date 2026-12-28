@@ -176,7 +176,7 @@ assert.equal(approved,true)
 const renderSteps=new Function('document','steps',src.slice(src.indexOf('const $='),src.indexOf('const pages='))+
  src.slice(src.indexOf('const btn='),src.indexOf('const find='))+
  src.slice(src.indexOf('const find='),src.indexOf('let currentProject='))+
- 'const draft=steps,S={timeouts:{element:30,load:60,url:60}};'+
+ 'const draft=steps,caseNotes=[],S={timeouts:{element:30,load:60,url:60}};'+
  src.slice(src.indexOf('const actions=['),src.indexOf('function clearMatch'))+';draw()')
 const panel={}
 for(const action of ['Nhập','Chọn','Bằng','Chứa']){
@@ -210,7 +210,7 @@ assert(!panel.innerHTML.includes('Chờ hiển thị'))
 assert(panel.innerHTML.includes('value="Thấy" selected'))
 assert(panel.innerHTML.includes('value="60"')&&!panel.innerHTML.includes('unused'))
 const mutate=new Function('draft','i','action',src.slice(src.indexOf('function stepAction('),src.indexOf('function draw()'))+
- 'function draw(){};function $(){return {children:[]}};stepAction(i,action)')
+ 'const caseNotes=[];function draw(){};function $(){return {children:[]}};stepAction(i,action)')
 const sample=[['Nhập','field','text','10']]
 mutate(sample,0,'copy')
 sample[1][2]='new'
@@ -222,12 +222,12 @@ mutate(sample,2,'delete')
 assert.equal(sample[2][2],'new')
 const reorder=new Function('draft','document','requestAnimationFrame','cancelAnimationFrame',
  src.slice(src.indexOf('const $='),src.indexOf('const pages='))+
- src.slice(src.indexOf('function moveStep('),src.indexOf('function draw()'))+
- 'function draw(){};return dragStep')
+ src.slice(src.indexOf('function editorRows('),src.indexOf('function draw()'))+
+ 'const caseNotes=[];function draw(){};return dragStep')
 const items=[['Thấy','A',''],['Nhập','B','{{user}}','30'],['Bấm','C','']]
 const block={classList:{add(){},remove(){}},focus(){},closest(){return this},scrollIntoView(){}}
 const blocks=items.map((_,i)=>({...block,getBoundingClientRect:()=>({bottom:100*(i+1)})}))
-const mock={...block,querySelectorAll:()=>blocks,append(){},createElement:()=>({style:{},remove(){}}),
+const mock={...block,getAttribute:()=>'',querySelectorAll:()=>blocks,append(){},createElement:()=>({style:{},remove(){}}),
  getElementById(){return this},getBoundingClientRect:()=>({top:0,bottom:400,left:0,right:600}),
  addEventListener(){},removeEventListener(){},setPointerCapture(){},hasPointerCapture:()=>false}
 const drag=reorder(items,mock,()=>1,()=>{})
@@ -248,6 +248,7 @@ const check=new Function('assert','localStorage',src.slice(0,src.indexOf('functi
 return (async ()=>{
  S={job:{},cases:[{id:'c'}],bugs:[{run:'0'}],runs:Array.from({length:41},(_,i)=>({id:String(i),name:i===40?'Login':'Demo',date:'2026-12-22',status:'Đạt'}))}
  assert(logPanel().includes('Trang 1/3'))
+ assert.equal(reportIds.length,41)
  assert.equal(filteredIds.length,40)
  logPage=3
  assert(logPanel().includes('Login'))
@@ -256,7 +257,14 @@ return (async ()=>{
  assert(singlePage.includes('1 kết quả')&&!singlePage.includes('Trang 1/1'))
  assert.equal(logPage,1)
  assert.deepEqual(filteredIds,['40'])
+ assert.deepEqual(reportIds,['40'])
  let html
+ assert.equal(navigationDetails({metrics:[{}]}),'')
+ const navHtml=navigationDetails({steps:[['Bấm']],metrics:[{navigation:{
+  before:'A',after:'A',changes:[{ms:42,to:'<B>'},{ms:88,to:'A'}]}}]})
+ assert(navHtml.includes('1 bước có điều hướng')&&navHtml.includes('+42 ms')&&navHtml.includes('&lt;B&gt;'))
+ const busy=explainRun({protected:true,pageBusy:true,failedStep:1,steps:[['Bấm','private','']]})
+ assert(busy.reason.includes('chưa sẵn sàng')&&!JSON.stringify(busy).includes('private'))
  const oldDropdown=explainRun({failedStep:1,steps:[['Chọn','role=option|Cây xanh','Cây xanh']],error:'Bước 1 · Locator.select_option: Error: Element is not a <select> element'})
  assert(oldDropdown.help.includes('Angular Material'))
  const navigation=explainRun({failedStep:2,steps:[['Thấy','Home',''],['Chờ chuyển trang','/home','']],error:'Bước 2 · Page.wait_for_url: Timeout 30000ms exceeded.'})
@@ -286,6 +294,10 @@ return (async ()=>{
  S.runs=['Đạt','Lỗi','Lỗi'].map((status,i)=>({status,case:i===2?'b':'a',date:'2026-12-22'}))
  const dash=dashboard()
  assert(dash.includes('1/2 kịch bản đã chạy')&&dash.includes('50%')&&dash.includes('3 lượt chạy'))
+ S.runs.unshift({case:'c',status:'Đã dừng',date:'2026-12-22'})
+ assert(dashboard().includes('STOPPED')&&dashboard().includes('1/2 kịch bản đã chạy'))
+ S.runs.unshift({case:'c',status:'Bỏ qua',date:'2026-12-22'})
+ assert(dashboard().includes('SKIPPED')&&dashboard().includes('1/2 kịch bản đã chạy'))
  S.cases=[];S.runs=[]
  assert(dashboard().includes('Chưa có kết quả'))
  S.env=[{id:'p',name:'Prod',production:true},{id:'s',name:'Stage'}]
@@ -318,6 +330,14 @@ return (async ()=>{
  assert.deepEqual(visibleFlows().map(f=>f.id),['two','four','three'])
  flowSearch='o'
  assert.deepEqual(orderedFlowIds(0,1),['four','two','three'])
+ {
+  const rows=[{id:'1',name:'A10',steps:[1]},{id:'2',name:'B',steps:[]},{id:'3',name:'A2',steps:[1,2]}]
+  assert.deepEqual(reorderedIds(rows,[rows[0],rows[2]],0,1),['3','2','1'])
+  for(const [mode,ids] of Object.entries({az:'312',za:'213',stepsAsc:'213',stepsDesc:'312',custom:'123'})){
+   caseSort=mode
+   assert.equal(caseList(rows).items.map(c=>c.id).join(''),ids)
+  }
+ }
  S.runs.push({batch:'old',flowName:'Earlier',envId:'p',flowResult:'Đạt · Đạt 1/1'})
  const renamed={id:'two',name:'Prod flow',legacyName:'Earlier'}
  assert.equal(flowRuns([renamed]).get('two').length,1)

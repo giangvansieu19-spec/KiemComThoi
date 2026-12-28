@@ -13,6 +13,12 @@
 .run-grid .failed{color:#a42535;background:#fff4f3;font-weight:600}
 .run-grid .skipped{color:#68758a}
 .run-tech{margin:12px 0 16px;font-size:14px;color:#51617c}
+.route-log{max-height:300px;overflow:auto;margin-top:8px}
+.route-log li{display:grid;grid-template-columns:145px 1fr;gap:8px;padding:8px 10px;border-bottom:1px solid #e6edf7;overflow-wrap:anywhere}
+.route-log li.changed{background:#f1f6ff;color:#204e9e}
+.route-log li.failed{background:#fff3f3;color:#ac2639}
+.route-log small{display:block;color:inherit}
+@media(max-width:560px){.route-log li{grid-template-columns:1fr}}
 .run-tech pre{font-size:12px;max-height:190px;overflow:auto;background:#f4f6fa;padding:12px;border-radius:8px}
 .run-grid th{white-space:nowrap}
 .run-error div,.run-error strong{display:block;max-height:120px;overflow:auto}
@@ -26,8 +32,18 @@
 .evidence-title.note{color:#52617a}
 .run-photo [hidden]{display:none}
 button:disabled{opacity:.5;cursor:default}
-.step{grid-template-columns:38px 165px minmax(145px,1.5fr) minmax(110px,1fr) 95px auto}
-.step-block{display:flow-root;border-radius:8px;position:relative}
+.step-block{display:flow-root;border-radius:8px;position:relative;border-bottom:1px solid #e6ecf5;padding:4px 0;scroll-margin-bottom:85px}
+#steps .step-block[hidden]{display:none}
+#steps .editor-note{display:flex;align-items:center;gap:6px;background:#fff8e6;border:1px solid #f4dfaa;padding:6px;margin:10px 0 4px;color:#805310}
+.editor-note button,.popup-actions .add-note{background:#fff0c8;color:#805310}
+.editor-note button{padding:5px 8px;min-width:32px;height:32px}
+.editor-note label{flex:1;min-width:0;margin:0}
+.editor-note textarea{display:block;field-sizing:content;min-height:34px;max-height:150px;resize:vertical;background:transparent;border-color:transparent;padding:5px;font-size:14px;font-weight:600;color:#69450e}
+.editor-note textarea:focus,.editor-note textarea:hover{background:#fff;border-color:#dfba68}
+.editor-note .note-count{white-space:nowrap;font-size:13px}
+.editor-note .note-remove{background:transparent;color:#8a5b17}
+.editor-note .note-remove:hover{background:#ffe1d8;color:#ac2533}
+@media(max-width:600px){.editor-actions{gap:5px}.editor-actions button{padding-inline:8px}.editor-note .note-count{display:none}}
 .step-grip{touch-action:none;cursor:grab;user-select:none;padding:8px 0;background:#eff4fc;color:#345483}
 .step-grip:before{content:"⠿";margin-right:2px}
 .step-block.moving{opacity:.55;background:#eaf2ff}
@@ -39,8 +55,6 @@ button:disabled{opacity:.5;cursor:default}
 .step input,.step select{font-size:14px;display:block}
 .step button{align-self:end}
 .step input:disabled{background:#f4f6fa}
-@media(max-width:850px){.step{grid-template-columns:24px 1fr 1fr}.step label:nth-child(4){grid-column:2}.step button{grid-row:3}}
-@media(max-width:850px){.step{grid-template-columns:38px 1fr 1fr}.step .step-grip{grid-row:1}}
 body{background:#f3f6fb;color:#192d47}aside{background:#11253e;padding:22px 14px}aside small{margin:17px 12px 6px;color:#a1b4d2}aside button{padding:8px 14px}aside .on{background:#244565;box-shadow:inset 3px 0 #55d6be}
 main{padding:0 clamp(16px,3.2vw,54px) 40px}h1{font-size:26px;margin:4px 0 14px;letter-spacing:-.4px}
 .context{padding:10px 0 14px;border-bottom:1px solid #dae2ee;margin-bottom:20px;gap:16px}
@@ -60,13 +74,12 @@ button,a{font-weight:600;transition:background .15s}button:focus-visible,select:
 .amber{background:#fff1d4;color:#905807}fieldset.row{border:0;flex-basis:100%;padding:0}#runProgress{padding:12px 16px;background:#e3efff;border-radius:10px}progress{display:block;accent-color:#2464ca;width:100%;height:12px;margin-top:6px}
 #toast{position:fixed;bottom:20px;right:20px;background:#133755;color:white;border-radius:10px;padding:13px 20px;z-index:5;box-shadow:0 6px 22px #0002}
 
-.step-block{border-bottom:1px solid #e6ecf5;padding:4px 0}
-.step{grid-template-columns:44px 160px minmax(215px,1.6fr) minmax(120px,1fr) 90px 52px;gap:9px}
 .step label{color:#50647e}.step input,.step select{height:40px}.step-grip{height:40px}
 .step-tools{display:flex;align-items:center;position:absolute;right:3px;bottom:3px;gap:2px}
-.step-tools button{width:33px;height:34px;padding:0;font-size:19px;color:#275bb6}
+.step-tools button{display:grid;place-items:center;width:32px;height:34px;padding:0;color:#275bb6;background:#eff4fe}
+.step-tools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .target-field{position:relative;min-width:0}.target-field:has(.step-tools) input{padding-right:105px}
-.step-tools .locator-var{width:26px;font-size:13px;font-weight:700}
+.step-tools .locator-var{font-size:13px;font-weight:700}
 .locator-note:not(:empty){display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0 4px 0;font-size:13px;color:#395884;overflow-wrap:anywhere}
 .locator-note button,.locator-note select{padding:4px 8px;font-size:13px;max-width:100%;width:auto;margin:0}
 .locator-note .keep-static{background:transparent;color:#52647e}
@@ -74,21 +87,27 @@ button,a{font-weight:600;transition:background .15s}button:focus-visible,select:
 .target-field.dynamic input{border-color:#81a5e8;background:#f7faff}
 .match:empty{display:none}.match:not(:empty){padding:5px 10px;border-radius:6px;font-size:13px}
 
-.step .more{align-self:end}.step-block{scroll-margin-bottom:85px}
-@media(max-width:850px){.step{grid-template-columns:44px 1fr 100px 52px}.step label:nth-child(3){grid-area:2/1/3/5}.step label:nth-child(4){grid-area:3/1/4/5}.step button{grid-row:auto}.step .step-grip{grid-area:1/1}.step label:nth-child(5){grid-area:1/3}.step .more{grid-area:1/4}.row>.grow{min-width:135px}.box{padding:12px}dialog:has(#steps){padding:14px 10px 0}}
+.step .more{align-self:end}
+@media(max-width:850px){.row>.grow{min-width:135px}.box{padding:12px}}
 @media(max-width:540px){.step{grid-template-columns:34px 1fr 68px 40px;gap:4px}.step .more{width:40px}.step select,.step input{padding:5px}.step label{font-size:11px}.context label{flex-basis:100%}.row{gap:6px}td:last-child{white-space:normal}}
 .step .target-field{align-self:end}
 @media(max-width:850px){.step .target-field{grid-area:2/1/3/5}}
-@media(min-width:851px) and (max-width:930px){.step{grid-template-columns:40px 134px minmax(170px,1fr) 118px 74px 48px}}
 #notice{max-width:100%;overflow-wrap:anywhere}
 .pill.idle{background:#edf1f6;color:#506078}
 .pill.running{background:#e6efff;color:#2056bc}
 .pill.result{font-weight:600;display:inline-block}
-#caseStatusFilter{width:auto;max-width:100%;margin:0;font-size:14px}
+#caseStatusFilter,#caseSort{width:auto;max-width:100%;margin:0;font-size:14px}
+.case-rank{display:flex;align-items:center;gap:7px;color:#536886;font-variant-numeric:tabular-nums}
+.case-list :is(td,th):first-child{width:1%;white-space:nowrap}
+.case-list td:nth-child(2){min-width:150px;overflow-wrap:anywhere}
 .case-state{display:inline-flex;align-items:center;white-space:nowrap}
 td button.case-state{margin:0;padding:0;background:transparent;border-radius:15px}
 button.case-state:hover .pill{text-decoration:underline;text-underline-offset:2px}
 .flowModes{display:inline-flex;background:#eef3fc;border-radius:10px;padding:4px}
+.flow-sharing{display:flex;gap:9px;align-items:flex-start;padding:9px 12px;margin:9px 0;border-radius:8px;background:#f4f7fc;cursor:pointer}
+.flow-sharing:has(:checked){background:#ebf3ff;color:#174fc9}
+.flow-sharing input{margin:5px 0 0;flex:none}
+.flow-sharing small{display:block;color:#526787}
 .flowModes button{background:transparent;color:#52617b;padding:9px 14px}
 .flowModes [aria-pressed=true]{background:white;box-shadow:0 1px 4px #19326626;color:#174fc9}
 .flowBox{min-width:0;padding:0;margin:0;border:0}
@@ -98,9 +117,9 @@ button.case-state:hover .pill{text-decoration:underline;text-underline-offset:2p
 .flowSteps{margin:16px 0;background:#f7f9fe;padding:8px 12px;border-radius:10px}
 .flowStep{display:flex;align-items:center;gap:10px;padding:6px 0;overflow-wrap:anywhere}
 .flowStep+.flowStep{border-top:1px solid #dce5f2}
-.flowStep.over,.flowScroll tr.over td{background:#dbeafe;box-shadow:inset 0 2px #2860da}
-.flowBox .handle{cursor:grab;color:#456594;font-size:19px;padding:4px 8px;line-height:1.25;background:#eef3fc}
-.flowBox .handle:active{cursor:grabbing}
+.flowStep.over,:is(.flowScroll,.case-list) tr.over td{background:#dbeafe;box-shadow:inset 0 2px #2860da}
+:is(.flowBox,.case-list) .handle{cursor:grab;color:#456594;font-size:19px;padding:4px 8px;line-height:1.25;background:#eef3fc;margin:0}
+:is(.flowBox,.case-list) .handle:active{cursor:grabbing}
 .flowTools{margin:18px 0 12px}
 .flowTools select,#flowPriority{width:auto;min-width:145px}
 .batch-bar{margin:12px 0;padding:10px 12px;background:#f3f7fe;border-radius:10px;font-size:14px;color:#435978;align-items:center}
@@ -227,15 +246,11 @@ dialog:has(#flowForm,.flowScroll){width:min(740px,96vw)}
  .popup-head{padding-block:12px}.popup-actions button{padding:7px 11px}
  .popup-body{padding-block:14px}.doc-modes button{gap:4px}
 }
-.step{align-items:end;grid-template-columns:40px 146px minmax(0,1fr) 82px 50px}
-.step.has-value{grid-template-columns:40px 146px minmax(0,1.55fr) minmax(125px,1fr) 82px 50px}
-.step.has-condition{grid-template-columns:40px 134px 155px minmax(0,1fr) 82px 50px}
-.step.has-condition.has-value{grid-template-columns:40px 130px 135px minmax(185px,1.5fr) minmax(115px,1fr) 78px 50px}
+.step{align-items:end;gap:8px;margin:3px 0}
 .step label,.step select,.step input{min-width:0}
 .step .step-time input{padding-inline:6px}
 .step .step-time{white-space:nowrap}
 .step .target-field[hidden]{display:none}
-.step:has(.target-field[hidden]) .step-value{grid-column:3/5}
 .step .step-time{grid-column:-3}
 .step .more{grid-column:-2}
 .step-block>small{display:block;margin:4px 0 0 48px}
@@ -255,14 +270,11 @@ dialog:has(#flowForm,.flowScroll){width:min(740px,96vw)}
 .capture-extra input{margin-top:5px}
 .capture-extra .step-tools{bottom:3px}
 .capture-main{min-width:0}
-@media(max-width:1060px){#steps .step>.capture-main{grid-area:2/1/3/4}}
+@media(max-width:979px){#steps .step>.capture-main{grid-area:2/1/3/4}}
 @media(max-width:620px){#steps .step>.capture-main{grid-area:auto/1/auto/5}.capture-extra{margin-left:0}}
-@media(min-width:1061px){
- .step.has-condition.has-value:has(+.capture-hint){grid-template-columns:40px 156px 152px minmax(185px,1.5fr) minmax(115px,1fr) 78px 50px}
-}
 .check-warning{background:#fff6df;color:#7c4704;padding:10px 14px;border-radius:8px;margin-top:10px}
 .check-warning button{margin-left:6px;padding:6px 10px}
-@media(max-width:1060px){
+@media(max-width:979px){
  #steps .step{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr) 80px 50px;gap:7px}
  #steps .step>.step-grip{grid-area:1/1}
  #steps .step>label:nth-child(2){grid-area:1/2/2/4}
@@ -322,16 +334,81 @@ dialog:has(#flowForm,.flowScroll){width:min(740px,96vw)}
 .ref-results b{overflow-wrap:anywhere}
 .ref-results small{text-align:right;font-size:13px;color:#50647e;font-weight:400}
 .ref-results p{padding:8px;margin:0;font-size:13px;color:#586e90}
-@media(min-width:1061px){
- .step.has-value:has(.value-pair){grid-template-columns:40px 146px minmax(210px,1.24fr) minmax(260px,1fr) 82px 50px}
- .step.has-condition.has-value:has(.value-pair){grid-template-columns:40px 130px 135px minmax(185px,1.05fr) minmax(245px,1fr) 78px 50px}
+.step-heading{display:none}
+.editor-config{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.editor-help{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:10px 0;font-size:13px;color:#30578d}
+.editor-help details[open]{flex-basis:100%;padding:10px;background:#f4f7fd;border-radius:8px}
+.editor-help details[open] p{margin:6px 0}
+.editor-help button{font-size:13px;padding:5px 10px}
+#stepCount{color:#435776;font-weight:600;margin-left:auto}
+.step-block:focus-within:not(.editor-note){background:#f5f9ff}
+@media(min-width:980px){
+ .step,.step-heading{grid-template-columns:40px 150px 143px minmax(0,1fr) clamp(237px,22vw,290px) 76px 50px;gap:8px}
+ .step-heading{display:grid;position:sticky;top:60px;z-index:3;background:#eff4fb;color:#405878;font-size:13px;font-weight:600;padding:8px 0;border-radius:7px}
+ .step-heading span:first-child{text-align:center}
+ .step-heading span:nth-child(3){grid-column:3/5}
+ .step:not(.has-condition)>.target-field{grid-column-start:3}
+ .step.has-condition>.target-field{grid-column-start:4}
+ .step>.target-field{grid-column-end:5}
+ .step:not(.has-value)>.target-field{grid-column-end:6}
+ .step>.step-value{grid-column:5}
+ .step>label:nth-child(2),.step>.step-time,.step>.target-field>label,.step.has-condition>label:nth-child(3){font-size:0}
+ .step>.step-time input,.step>.target-field input,.step>label select{font-size:14px}
+ .step-heading span:last-child{white-space:nowrap}
+ .step>.value-pair>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .step-block{scroll-margin-top:105px}
 }
-@media(min-width:621px) and (max-width:1060px){
+@media(min-width:621px) and (max-width:979px){
  #steps .step.has-value:has(.value-pair)>.target-field{grid-area:2/1/3/3}
  #steps .step.has-value>.value-pair{grid-area:2/3/3/6}
 }
+@media(min-width:980px) and (max-width:1100px){
+ .step.has-condition.has-value .target-field:has(.step-tools) input{padding-right:9px}
+ .step.has-condition.has-value .target-field .step-tools{position:static;margin-top:4px;justify-content:flex-end}
+ .step.has-condition.has-value:has(.step-tools){align-items:start}
+ .step.has-condition.has-value:has(.step-tools)>.more{align-self:start}
+}
+.log-menu summary{color:#244f94;cursor:pointer;padding:7px 10px;background:#edf3ff;border-radius:8px;font-weight:600}
+.log-menu[open]{flex:1 1 100%}
+.log-menu>div{display:flex;gap:8px;flex-wrap:wrap;padding:8px 0}
+.log-tools{margin:8px 0}
+.log-tools #logCount,main small,.popup-body small{color:#50647e}
+.case-toolbar>*{height:42px}
+.case-toolbar a{display:inline-flex;align-items:center}
+.case-toolbar .row{gap:8px;height:auto}
+.case-toolbar .row>*,.context select,.flowTools :is(button,select,input[type=search]){height:42px}
+.flowTools :is(select,input[type=search]){margin:0}
+main :is(button,a):focus-visible{outline-offset:2px}
+button:disabled{cursor:not-allowed}
+.menu-toggle,.mobile-unit{display:none}
+@media(max-width:850px){
+ aside{padding:10px 16px}
+ .menu-toggle{display:inline-flex;float:right;background:#244565;color:white;width:auto;margin:0;padding:5px 12px}
+ #menu:not(.expanded){display:none}
+ aside .logo{line-height:34px}
+ #menu{padding-top:12px}
+ #menu button{font-size:14px}
+}
+@media(max-width:620px){
+ .editor-config{grid-template-columns:1fr;gap:6px}
+ .editor-actions{gap:5px;padding:8px}
+ .editor-actions button{padding:6px;font-size:13px}
+ .editor-actions .grow{display:none}
+ .case-toolbar,.case-toolbar .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .case-toolbar .row,#caseSearch{grid-column:1/-1;max-width:none}
+ .case-toolbar .row>*{font-size:13px;padding-inline:4px;justify-content:center}
+ .case-list table,.case-list tbody,.case-list td,#caseTable table,#caseTable tbody,#caseTable td{display:block}
+ .case-list tr,#caseTable tr{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 0;border-bottom:1px solid #e2eaf5}
+ .case-list :is(td,th),#caseTable :is(td,th){border:0;padding:2px;white-space:normal}
+ .case-list td:first-child{width:auto}
+ .case-list td:nth-child(2),#caseTable td:nth-child(2){flex:1 1 70%;min-width:0}
+ .case-list tr:first-child,#caseTable th:not(:first-child){display:none}
+ #caseTable th:first-child:after{content:' Chọn tất cả hiển thị';font-size:13px}
+ .case-list td:last-child,#caseTable td:last-child{margin-left:auto}
+ .mobile-unit{display:inline}
+}
 </style>
-<aside><b class=logo><span>✓</span> QA Studio</b><nav id=menu></nav></aside>
+<aside><button type=button class=menu-toggle aria-controls=menu aria-expanded=false onclick="this.setAttribute('aria-expanded',$('menu').classList.toggle('expanded'))">☰ Menu</button><b class=logo><span>✓</span> QA Studio</b><nav id=menu></nav></aside>
 <main><div class="row context"><label>Dự án<select id=projectSelect onchange="switchProject(this.value)"></select></label><label id=envWrap>Môi trường<select id=sharedEnv onchange="setScope(this.value)"></select></label><strong class="pill red" id=prod hidden>PRODUCTION · Dữ liệu thật</strong></div>
 <div class=row><h1 class=grow id=heading></h1><span id=notice></span><button id=halt class=red onclick="send({op:'stop'})" style="display:none">Dừng</button></div><div id=runProgress hidden></div><div id=view></div><div id=toast role=status hidden></div></main>
 <dialog id=modal aria-labelledby="popupTitle"><form id=form></form></dialog>
@@ -340,13 +417,13 @@ dialog:has(#flowForm,.flowScroll){width:min(740px,96vw)}
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const pages={home:'Tổng quan',projects:'Quản lý dự án',cases:'Kịch bản kiểm thử',record:'Ghi thao tác',run:'Thực thi',bugs:'Quản lý lỗi',runs:'Lịch sử & báo cáo',env:'Môi trường',accounts:'Tài khoản',docs:'Tài liệu đặc tả',sources:'Dữ liệu kiểm thử',settings:'Cài đặt chung'}
 let S,page='home',config={},selected=new Set(),draft=[],editing='',timer
-const btn=(t,f,c='')=>`<button type=button class="${c}" onclick="${f}">${t}</button>`,link=(t,url)=>`<a href="/${url}" target="_blank">${t}</a>`,box=(s,c='')=>`<section class="box ${c}">${s}</section>`,table=(h,r)=>`<table><tr>${h.map(x=>'<th>'+x+'</th>').join('')}</tr>${r.map(a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</table>`+(r.length?'':'<p>Chưa có dữ liệu.</p>')
-const resultLabels=new Map([['Đạt','PASS'],['Lỗi','FAIL'],['Chưa chạy','NOT RUN'],['Đang chạy','RUNNING']])
+const btn=(t,f,c='')=>`<button type=button class="${c}" onclick="${f}">${t}</button>`,link=(t,url)=>`<a href="/${url}" target="_blank">${t}</a>`,box=(s,c='')=>`<section class="box ${c}">${s}</section>`,table=(h,r,attrs=null)=>`<table><tr>${h.map(x=>'<th>'+x+'</th>').join('')}</tr>${r.map((a,i)=>(attrs?`<tr ${attrs(i)}>`:'<tr>')+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</table>`+(r.length?'':'<p>Chưa có dữ liệu.</p>')
+const resultLabels=new Map([['Đạt','PASS'],['Lỗi','FAIL'],['Chưa chạy','NOT RUN'],['Đang chạy','RUNNING'],['Đã dừng','STOPPED'],['Bỏ qua','SKIPPED']])
 const resultName=x=>resultLabels.get(x)??x
-const flowSummary=x=>x.split(' · ').map(part=>part.replace(/^(Đạt|Lỗi|Chưa chạy|Đang chạy)(?= |$)/,resultName)).join(' · ')
+const flowSummary=x=>x.split(' · ').map(part=>part.replace(/^(Đạt|Lỗi|Chưa chạy|Đang chạy|Đã dừng|Bỏ qua)(?= |$)/,resultName)).join(' · ')
 function badge(x){
  const name=resultName(x)
- const color=({PASS:'ok',FAIL:'red',RUNNING:'running',RETEST:'amber'})[name]||'idle'
+ const color=({PASS:'ok',FAIL:'red',RUNNING:'running',RETEST:'amber',STOPPED:'amber',SKIPPED:'idle'})[name]||'idle'
  return `<span class="pill result ${color}">${esc(name)}</span>`
 }
 const find=(k,id)=>S[k].find(x=>x.id===id)||{},opts=(arr,v)=>arr.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(x.name)}</option>`).join(''),choices=(a,v)=>opts(a.map(x=>({id:x,name:x})),v)
@@ -449,6 +526,11 @@ async function progress(){
  timer=setTimeout(progress,700)
 }
 function go(k){
+ const menu=$('menu')
+ if(menu?.classList?.contains('expanded')){
+  menu.classList.remove('expanded')
+  document.querySelector('.menu-toggle').setAttribute('aria-expanded','false')
+ }
  resetCaseFilters()
  if(['run','record'].includes(k)&&!['run','record'].includes(page)){
   if(scope==='unassigned')changeEnv('')
@@ -513,10 +595,16 @@ function duplicateCase(id){
  popup('Nhân bản · '+esc(c.name),envField('')+
   '<p>Giữ thao tác, định vị, Timeout và biến tài khoản. Kiểm tra lại các đường dẫn, khóa dữ liệu và nội dung nằm trong định vị trước khi lưu.</p><label><input name=inputs type=checkbox> Sao chép giá trị nhập và lựa chọn</label><label><input name=expected type=checkbox> Sao chép kết quả mong đợi và chữ cần kiểm tra</label>',d=>{
    $('modal').close()
-   edit('',false,{name:c.name+' (bản sao)',envId:d.env,steps:cloneSteps(c.steps,d.inputs,d.expected)})
+   edit('',false,{name:c.name+' (bản sao)',envId:d.env,notes:c.notes,steps:cloneSteps(c.steps,d.inputs,d.expected)})
   },{submitLabel:'Xem và sửa bản sao'})
 }
 let caseQuery='',caseFilter='',settingsTab=0
+let caseSort='custom'
+const caseSorts=[
+ ['custom','Thứ tự tùy chỉnh'],['az','Tên A → Z'],['za','Tên Z → A'],
+ ['stepsAsc','Số bước tăng dần'],['stepsDesc','Số bước giảm dần'],['errors','Ưu tiên lỗi']
+].map(([id,name])=>({id,name}))
+const caseNames=new Intl.Collator('vi',{numeric:true,sensitivity:'accent'})
 function resetCaseFilters(){caseQuery='';caseFilter=''}
 function notify(text){
  const el=$('toast')
@@ -560,7 +648,8 @@ function setup(){
 function searchBox(){
  return `<input type=search id=caseSearch class=grow aria-label="Tìm kịch bản" placeholder="Tìm tên kịch bản…" value="${esc(caseQuery)}" oninput="if(!event.isComposing)searchCases(this)" oncompositionend="searchCases(this)">
  <select id=caseStatusFilter aria-label="Lọc trạng thái kịch bản" onchange="caseFilter=this.value;page==='run'?drawCaseTable():render()">
- <option value="">Tất cả trạng thái</option>${choices(['PASS','FAIL','RETEST','NOT RUN'],caseFilter)}</select>`
+ <option value="">Tất cả trạng thái</option>${choices(['PASS','FAIL','STOPPED','SKIPPED','RETEST','NOT RUN'],caseFilter)}</select>
+ <select id=caseSort aria-label="Sắp xếp kịch bản" onchange="caseSort=this.value;page==='run'?drawCaseTable():render()">${opts(caseSorts,caseSort)}</select>`
 }
 function searchCases(input){
  if(page==='run'){caseQuery=input.value;drawCaseTable();return}
@@ -580,11 +669,22 @@ function latestCaseRuns(cases){
  }
  return latest
 }
+function customOrder(a,b){return (a.order||0)-(b.order||0)}
 function caseList(cases){
  const latest=latestCaseRuns(cases)
  const query=caseQuery.trim().toLocaleLowerCase('vi')
  const items=cases.filter(c=>(!caseFilter||caseState(latest.get(c.id))===caseFilter)&&
   (!query||c.name.toLocaleLowerCase('vi').includes(query)))
+ const priority=['FAIL','RETEST','NOT RUN','STOPPED','SKIPPED','PASS']
+ const rank=c=>priority.indexOf(caseState(latest.get(c.id)))
+ const compare={
+  az:(a,b)=>caseNames.compare(a.name,b.name),
+  za:(a,b)=>caseNames.compare(b.name,a.name),
+  stepsAsc:(a,b)=>a.steps.length-b.steps.length,
+  stepsDesc:(a,b)=>b.steps.length-a.steps.length,
+  errors:(a,b)=>rank(a)-rank(b)
+ }[caseSort]
+ items.sort(compare?(a,b)=>compare(a,b)||customOrder(a,b):customOrder)
  return {items,latest}
 }
 function caseStatus(last){
@@ -596,15 +696,22 @@ function caseStatus(last){
  if(last?.id&&!last.changed)return `<button type=button class=case-state title="${title}" onclick="detail('${last.id}')">${badge(state)}</button>`
  return `<span class=case-state title="${title}">${badge(state)}</span>`
 }
+function stepCountCell(c){
+ return c.steps.length+'<span class=mobile-unit> bước</span>'
+}
 function casePage(){
  const {items,latest}=caseList(filtered(S.cases))
- const tools='<div class=row>'+searchBox()+btn('＋ Tạo kịch bản','edit()','primary')+btn('● Ghi thao tác',"go('record')")+btn('Nhập Excel',"openImport('cases')")+link('Xuất Excel',exportURL('cases',scope))+'</div>'
+ const tools='<div class="row case-toolbar">'+searchBox()+'<div class=row>'+btn('＋ Tạo kịch bản','edit()','primary')+btn('● Ghi thao tác',"go('record')")+btn('Nhập Excel',"openImport('cases')")+link('Xuất Excel',exportURL('cases',scope))+'</div></div>'
  const header=tools+'<div id=caseSession class=editor-session></div>'
  if(!items.length&&(caseFilter||caseQuery))return header+box('Không có kịch bản khớp bộ lọc. '+btn('Bỏ lọc','resetCaseFilters();render()'))
- return header+box(table(['Kịch bản','Môi trường','Bước','Trạng thái','Thao tác'],items.map(c=>[
- esc(c.name),esc(find('env',c.envId).name||'Chưa gán'),c.steps.length,caseStatus(latest.get(c.id)),
+ const custom=caseSort==='custom'&&items.length>1
+ const draggable=custom&&scope&&scope!=='unassigned'&&!S.job.busy
+ const hint=custom&&(!scope||scope==='unassigned')?'<small>Chọn một môi trường để kéo thả kịch bản.</small>':''
+ return header+box(hint+table(['STT','Kịch bản',...scopeColumn('Môi trường'),'Bước','Trạng thái','Thao tác'],items.map((c,i)=>[
+ `<span class=case-rank>${draggable?grip('listGrip',i,'Di chuyển kịch bản '+(i+1)):''}${i+1}</span>`,
+ esc(c.name),...scopeColumn(esc(find('env',c.envId).name||'Chưa gán')),stepCountCell(c),caseStatus(latest.get(c.id)),
  '<div class=case-actions>'+btn('Sửa',`edit('${c.id}')`)+`<select class=more aria-label="Thao tác kịch bản" onchange="caseAction(this,'${c.id}')"><option value="">⋮</option><option value="copy">Nhân bản</option>${S.projects.length>1?'<option value="move">Chuyển dự án</option>':''}<option value="delete">Xóa</option></select></div>`
- ])))
+ ]),draggable?i=>dropAttrs('listGrip',i):null),'case-list')
 }
 function caseAction(el,id){
  const action=el.value;el.value=''
@@ -612,17 +719,19 @@ function caseAction(el,id){
  if(action==='move')moveCase(id)
  if(action==='delete')removeItem(id)
 }
-function historyRows(r){return table(['Thời gian','Kịch bản','Môi trường','Kết quả','Giây',''],r.map(x=>[esc(x.date),esc(x.name)+flowLabel(x),esc(x.env),badge(x.status),x.seconds,btn('Chi tiết',`detail('${x.id}')`)]))}
+function scopeColumn(value){return (page==='run'?config.env:scope)?[]:[value]}
+function historyRows(r){return table(['Thời gian','Kịch bản',...scopeColumn('Môi trường'),'Kết quả','Giây',''],r.map(x=>[esc(x.date),esc(x.name)+flowLabel(x),...scopeColumn(esc(x.env)),badge(x.status),x.seconds,btn('Chi tiết',`detail('${x.id}')`)]))}
 function dashboard(){
  const cases=filtered(S.cases),r=filtered(S.runs),latest=latestCaseRuns(cases)
  const results=[...latest.values()].filter(run=>!run.changed)
  const retest=latest.size-results.length
- const n=results.length
+ const n=results.filter(x=>['Đạt','Lỗi'].includes(x.status)).length
+ const interrupted=['Đã dừng','Bỏ qua'].map(k=>[k,results.filter(x=>x.status===k).length]).filter(([,count])=>count).map(([k,count])=>badge(k)+' '+count).join(' · ')
  const p=results.filter(run=>run.status==='Đạt').length
  const ratio=n?Math.round(p/n*1000)/10:0
- let days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);let date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');let a=r.filter(x=>x.date.startsWith(date));return [date.slice(5).split('-').reverse().join('/'),a.length,a.filter(x=>x.status==='Đạt').length]})
+ let days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);let date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');let a=r.filter(x=>['Đạt','Lỗi'].includes(x.status)&&x.date.startsWith(date));return [date.slice(5).split('-').reverse().join('/'),a.length,a.filter(x=>x.status==='Đạt').length]})
  let max=Math.max(1,...days.map(x=>x[1]))
- return '<div class=row>'+btn('▶ Chạy kiểm thử',"go('run')",'primary')+btn('＋ Tạo kịch bản','edit()')+btn('● Ghi thao tác',"go('record')")+'</div><div class=cards>'+['Kịch bản','Đạt','Lỗi','RETEST','Chưa chạy'].map((x,i)=>box(resultName(x)+`<b style="color:${['#21304a','#099779','#da5464','#a76304','#647390'][i]}">${[cases.length,p,n-p,retest,cases.length-latest.size][i]}</b>`)).join('')+'</div><div class=row>'+box(`<h2>Tỷ lệ đạt</h2><small>${p}/${n} kịch bản đã chạy · Chỉ tính PASS và FAIL gần nhất</small><div class=ring style="background:${n?'conic-gradient(#12af90 '+ratio+'%,#f3717f 0)':'#ebeff6'}"><b>${n?ratio+'%':'—'}</b></div>`,'grow')+box('<h2>Lượt chạy trong 7 ngày</h2>'+badge('Đạt')+' '+badge('Lỗi')+'<div class=bars>'+days.map(([d,a,b])=>`<div>${a}<i style="height:${110*a/max}px;background:linear-gradient(to top,#12af90 ${100*b/(a||1)}%,#f3717f 0)"></i>${d}</div>`).join('')+'</div>','grow')+'</div>'+box('<h2>Gần đây · '+r.length+' lượt chạy</h2>'+(r.length?historyRows(r.slice(0,5)):'<p>Chưa có kết quả. Hãy tạo hoặc nhập kịch bản rồi chạy kiểm thử.</p>'))
+ return '<div class=row>'+btn('▶ Chạy kiểm thử',"go('run')",'primary')+btn('＋ Tạo kịch bản','edit()')+btn('● Ghi thao tác',"go('record')")+'</div><div class=cards>'+['Kịch bản','Đạt','Lỗi','RETEST','Chưa chạy'].map((x,i)=>box(resultName(x)+`<b style="color:${['#21304a','#099779','#da5464','#a76304','#647390'][i]}">${[cases.length,p,n-p,retest,cases.length-latest.size][i]}</b>`)).join('')+'</div>'+interrupted+'<div class=row>'+box(`<h2>Tỷ lệ đạt</h2><small>${p}/${n} kịch bản đã chạy · Chỉ tính PASS và FAIL gần nhất</small><div class=ring style="background:${n?'conic-gradient(#12af90 '+ratio+'%,#f3717f 0)':'#ebeff6'}"><b>${n?ratio+'%':'—'}</b></div>`,'grow')+box('<h2>Lượt chạy trong 7 ngày</h2>'+badge('Đạt')+' '+badge('Lỗi')+'<div class=bars>'+days.map(([d,a,b])=>`<div>${a}<i style="height:${110*a/max}px;background:linear-gradient(to top,#12af90 ${100*b/(a||1)}%,#f3717f 0)"></i>${d}</div>`).join('')+'</div>','grow')+'</div>'+box('<h2>Gần đây · '+r.length+' lượt chạy</h2>'+(r.length?historyRows(r.slice(0,5)):'<p>Chưa có kết quả. Hãy tạo hoặc nhập kịch bản rồi chạy kiểm thử.</p>'))
 }
 function documentSource(doc){
  if(doc.file)return doc.file.endsWith('.pdf')?'PDF':'Word'
@@ -802,7 +911,17 @@ async function fileContent(file){
 async function importFile(file,kind,env){
  await send({op:'upload',project:currentProject,env,kind,name:file.name,content:await fileContent(file)})
 }
-let filterLog={status:'',from:'',to:'',age:'',name:''},logPage=1,filteredIds=[],lastFilter=''
+let filterLog={},logPage=1,filteredIds=[],reportIds=[],lastFilter=''
+async function downloadHistory(button){
+ button.disabled=true
+ try{
+  const resp=await fetch('/runs.xlsx',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({project:currentProject,env:scope,ids:reportIds})})
+  if(!resp.ok)throw Error('Không xuất được Excel. Hãy khởi động lại QA Studio.')
+  if(resp.headers.get('Content-Type')?.includes('json'))throw Error((await resp.json()).error)
+  saveDownload(await resp.blob(),'runs.xlsx')
+ }finally{button.disabled=false}
+}
 function searchLog(value){
  const pos=$('logSearch').selectionStart
  filterLog.name=value
@@ -825,31 +944,39 @@ function logPanel(){
  const pages=Math.max(1,Math.ceil(list.length/20))
  logPage=Math.min(logPage,pages)
  const visible=list.slice((logPage-1)*20,logPage*20)
+ reportIds=list.map(r=>r.id)
  filteredIds=list.filter(r=>!locked.has(r.id)).map(r=>r.id)
  const count=visible.filter(r=>!locked.has(r.id)).length
  const pager=`<div class=row style="margin-top:12px"><small class=grow>Trang ${logPage}/${pages}</small><button ${logPage===1?'disabled':''} onclick="logPage--;render()">Trước</button><button ${logPage===pages?'disabled':''} onclick="logPage++;render()">Sau</button></div>`
- const controls=`<div class="row log-filters"><label>Tên kịch bản<input type=search id=logSearch placeholder="Tìm kịch bản" value="${esc(f.name)}" oninput="if(!event.isComposing)searchLog(this.value)" oncompositionend="searchLog(this.value)"></label><label>Kết quả<select onchange="filterLog.status=this.value;render()"><option value="">Tất cả</option>${opts(['Đạt','Lỗi'].map(id=>({id,name:resultName(id)})),f.status)}</select></label>
+ const controls=`<div class="row log-filters"><label>Tên kịch bản<input type=search id=logSearch placeholder="Tìm kịch bản" value="${esc(f.name)}" oninput="if(!event.isComposing)searchLog(this.value)" oncompositionend="searchLog(this.value)"></label><label>Kết quả<select onchange="filterLog.status=this.value;render()"><option value="">Tất cả</option>${opts(['Đạt','Lỗi','Đã dừng','Bỏ qua'].map(id=>({id,name:resultName(id)})),f.status)}</select></label>
  ${date('from','Từ ngày')}${date('to','Đến ngày')}
  <label>Cũ hơn<select onchange="filterLog.age=this.value;render()"><option value="">Mọi thời điểm</option>${[7,30,60,90].map(n=>`<option value="${n}" ${+f.age===n?'selected':''}>${n} ngày</option>`).join('')}</select></label>
  ${btn('Bỏ lọc',"filterLog={status:'',from:'',to:'',age:''};render()")}</div>`
- const head='<input type=checkbox id=logAll aria-label="Chọn tất cả kết quả có thể xóa" onchange="logChecks().forEach(x=>x.checked=this.checked);countLogs()" '+(!count||S.job.busy?'disabled':'')+'>'
- const grid=table([head,'Thời gian','Kịch bản','Môi trường','Kết quả','Giây','Thao tác'],visible.map(r=>{
+ const head='<input type=checkbox id=logAll aria-label="Chọn kết quả có thể xóa trên trang này" onchange="logChecks().forEach(x=>x.checked=this.checked);countLogs()" '+(!count||S.job.busy?'disabled':'')+'>'
+ const grid=table([head,'Thời gian','Kịch bản',...scopeColumn('Môi trường'),'Kết quả','Giây','Thao tác'],visible.map(r=>{
   let protect=locked.has(r.id)
-  return [protect?'🔒':`<input class=log-choice type=checkbox aria-label="Chọn kết quả" value="${r.id}" onchange="countLogs()" ${S.job.busy?'disabled':''}>`,esc(r.date),esc(r.name)+flowLabel(r),esc(r.env),badge(r.status),r.seconds,btn('Chi tiết',`detail('${r.id}')`)+(protect?'<small> Có phiếu lỗi</small>':S.job.busy?'':btn('Xóa',`confirmLogs(['${r.id}'])`,'red'))]
+  return [protect?'<span title="Đã gắn phiếu lỗi, không thể xóa">🔒</span>':`<input class=log-choice type=checkbox aria-label="Chọn kết quả" value="${r.id}" onchange="countLogs()" ${S.job.busy?'disabled':''}>`,esc(r.date),esc(r.name)+flowLabel(r),...scopeColumn(esc(r.env)),badge(r.status),r.seconds,btn('Chi tiết',`detail('${r.id}')`)]
  }))
- return box('<div class=row><h2 class=grow>'+list.length+' kết quả</h2>'+link(historyEnv?'Xuất Excel môi trường':'Xuất Excel dự án',exportURL('runs',historyEnv))+'</div>'+controls+
- `<div class=log-tools><span id=logCount>Đã chọn 0/${count} kết quả có thể xóa</span><button id=logDelete class=red disabled onclick="confirmLogs(logChecks().filter(x=>x.checked).map(x=>x.value))">Xóa đã chọn</button>
- <button class=red ${!filteredIds.length||S.job.busy?'disabled':''} onclick="confirmLogs(filteredIds.slice())">${Object.values(f).some(Boolean)?'Xóa theo bộ lọc':'Xóa tất cả'}</button></div>`+grid+(pages>1?pager:''))
+ const bulk=Object.values(f).some(Boolean)?'Xóa theo bộ lọc':'Xóa tất cả'
+ return box(`<div class=row><h2 class=grow>${list.length} kết quả</h2>
+ <button onclick="downloadHistory(this)" title="Xuất kết quả khớp bộ lọc trên mọi trang" ${list.length?'':'disabled'}>Xuất Excel (${list.length})</button></div>`+controls+
+ `<div class=log-tools><span id=logCount>Trang này · Đã chọn 0/${count} kết quả có thể xóa</span>
+ <details class=log-menu><summary>Quản lý lịch sử</summary><div>
+ <button id=logDelete disabled onclick="confirmLogs(logChecks().filter(x=>x.checked).map(x=>x.value))">Xóa đã chọn (0)</button>
+ <button class=red ${!filteredIds.length||S.job.busy?'disabled':''} onclick="confirmLogs(filteredIds.slice())">${bulk} (${filteredIds.length}) · Mọi trang</button>
+ </div></details></div>`+grid+(pages>1?pager:''))
 }
 function logChecks(){return [...document.querySelectorAll('.log-choice')]}
 function countLogs(){
  const all=logChecks(),n=all.filter(x=>x.checked).length
  $('logAll').checked=n===all.length
  $('logAll').indeterminate=n>0&&n<all.length
- $('logCount').textContent=`Đã chọn ${n}/${all.length} kết quả có thể xóa`
+ $('logCount').textContent=`Trang này · Đã chọn ${n}/${all.length} kết quả có thể xóa`
+ $('logDelete').textContent=`Xóa đã chọn (${n})`
  $('logDelete').disabled=!n
 }
 function confirmLogs(ids){
+ document.querySelector('.log-menu')?.removeAttribute('open')
  const shots=ids.reduce((n,id)=>{const r=find('runs',id);return n+Number(!!r.shot)+Number(!!r.originalShot)},0)
  popup('Xác nhận xóa lịch sử',`<p>Xóa vĩnh viễn <b>${ids.length} kết quả</b>${ids.length>20?" trên nhiều trang":""}? Kịch bản gốc và kết quả có phiếu lỗi được giữ nguyên.</p>
  ${shots?'<label><input type=checkbox checked name=shots> Xóa '+shots+' ảnh lỗi kèm theo (bỏ chọn để giữ tệp trong thư mục data)</label>':''}
@@ -869,9 +996,10 @@ function recentRuns(){
  return box('<div class=row><h2 class=grow>Kết quả gần nhất</h2>'+
   btn('Xem tất cả →',"filterLog={};logPage=1;go('runs')")+'</div>'+historyRows(recent))
 }
-let flowMode=false,flowDraft=null,flowSearch='',priorityFilter='',savingOrder=false
+let flowMode=false,flowDraft=null,flowSearch='',priorityFilter='',savingOrder=false,shareVariables=false
 const flowSelection=new Set(), priorities=['Cao','Trung bình','Thấp']
 function resetFlows(){
+ shareVariables=false
  flowDraft=null;flowSelection.clear();flowSearch='';priorityFilter=''
 }
 function flowList(){
@@ -912,6 +1040,7 @@ function flowKey(e,kind,i){
  if(!['ArrowUp','ArrowDown'].includes(e.key))return
  e.preventDefault()
  const to=i+(e.key==='ArrowUp'?-1:1)
+ if(kind==='listGrip')return moveCaseRow(i,to)
  if(to<0||to>=(kind==='caseGrip'?flowDraft.ids.length:visibleFlows().length))return
  if(kind==='caseGrip'){
   reorderFlow(i,to)
@@ -926,6 +1055,7 @@ function dropRow(e,kind,to){
  const value=e.dataTransfer.getData('application/x-qa-'+kind)
  if(!/^\d+$/.test(value)||Number(value)===to)return
  if(kind==='caseGrip')reorderFlow(Number(value),to)
+ else if(kind==='listGrip')moveCaseRow(Number(value),to)
  else moveSuite(Number(value),to)
 }
 function drawFlowSteps(){
@@ -989,12 +1119,35 @@ async function suiteAction(menu,id){
  }else return
  await refresh()
 }
-function orderedFlowIds(from,to){
- const shown=visibleFlows().map(f=>f.id)
+function reorderedIds(all,visible,from,to){
+ const shown=visible.map(f=>f.id)
  const reordered=moveInList(shown,from,to)
  const slots=new Set(shown)
  let i=0
- return flowList().map(f=>slots.has(f.id)?reordered[i++]:f.id)
+ return all.map(f=>slots.has(f.id)?reordered[i++]:f.id)
+}
+function orderedFlowIds(from,to){
+ return reorderedIds(flowList(),visibleFlows(),from,to)
+}
+async function moveCaseRow(from,to){
+ if(savingOrder||S.job.busy||caseSort!=='custom'||!scope||scope==='unassigned')return
+ const env=scope,project=currentProject
+ const all=filtered(S.cases).sort(customOrder)
+ const {items}=caseList(all)
+ if(!items[from]||!items[to]||from===to)return
+ const ids=reorderedIds(all,items,from,to)
+ savingOrder=true
+ try{
+  await send({op:'orderCases',env,ids})
+  if(project!==currentProject)return
+  const order=new Map(ids.map((key,i)=>[key,i+1]))
+  for(const c of filtered(S.cases,env))c.order=order.get(c.id)
+  if(page==='cases'&&scope===env){
+   render()
+   document.querySelectorAll('.listGrip')[to]?.focus()
+   notify('Đã lưu thứ tự kịch bản')
+  }
+ }finally{savingOrder=false}
 }
 async function moveSuite(from,to){
  if(savingOrder||S.job.busy||from===to)return
@@ -1017,12 +1170,13 @@ function filterFlows(query,priority){
  flowSearch=query;priorityFilter=priority;drawFlowTable()
 }
 function drawFlowTable(){
+ if($('runWarning'))$('runWarning').hidden=true
  $('flowTable').innerHTML=flowTable()
 }
 function runFlows(which){
  const flows=flowAvailability().ready.filter(f=>which==='selected'?flowSelection.has(f.id):which===f.id)
  if(!flows.length)return alert('Chọn luồng cần chạy.')
- return start('run',flows.flatMap(f=>f.ids),false,{suiteIds:flows.map(f=>f.id)})
+ return start('run',flows.flatMap(f=>f.ids),false,{suiteIds:flows.map(f=>f.id),shareVariables:shareVariables&&flows.length>1})
 }
 function batchControls(isFlow,all,shown){
  const selection=isFlow?flowSelection:selected
@@ -1054,9 +1208,33 @@ function runSelected(){
  const cases=caseList(runCases()).items.filter(c=>selected.has(c.id))
  return start('run',cases.map(c=>c.id))
 }
+function flowDependencies(flows){
+ const writers=new Map(),links=[]
+ for(const flow of flows){
+  const local=new Set(),seen=new Set()
+  for(const id of flow.ids){
+   for(const [a,q,v] of find('cases',id).steps||[]){
+    for(const [,name] of (q+' '+v).matchAll(/\{\{([\p{L}_][\p{L}\p{N}_]*)\}\}/gu)){
+     if(local.has(name)||seen.has(name)||!writers.has(name))continue
+     seen.add(name)
+     links.push(esc(writers.get(name))+' → '+esc(flow.name)+' · <code>{{'+esc(name)+'}}</code>')
+    }
+    if(captures(a))local.add(v)
+   }
+  }
+  for(const name of local){
+   if(writers.has(name))links.push('<span class=amber>Trùng biến '+esc(name)+' ở '+esc(writers.get(name))+' và '+esc(flow.name)+'</span>')
+   writers.set(name,flow.name)
+  }
+ }
+ return links.length?'<div class=variable-guide>'+links.join('<br>')+'</div>':'<small>Chưa có biến cần truyền giữa các luồng đã chọn.</small>'
+}
 function flowTable(){
  const {all,shown,valid,ready}=flowAvailability()
  const batch=batchControls(true,all.filter(valid),ready)
+ const multiple=ready.filter(f=>flowSelection.has(f.id)).length>1
+ if(flowSelection.size<2)shareVariables=false
+ const sharing=multiple&&shareVariables
  const index=new Map(all.map((f,i)=>[f.id,i+1]))
  const history=flowRuns(shown)
  const rows=shown.map((f,i)=>{
@@ -1074,7 +1252,12 @@ function flowTable(){
  })
  const header=[batch.head,'Thứ tự','Tên luồng','Ưu tiên','Kịch bản','Gần nhất','Thao tác']
  return `${batch.controls}${shown.length>ready.length?'<p class=amber>'+ (shown.length-ready.length)+' luồng thiếu kịch bản đã được loại khỏi lượt chạy. Bấm tên luồng để sửa.</p>':''}
- <small>Chạy từ trên xuống, mỗi luồng dùng phiên riêng. Kéo ⠿ để lưu thứ tự. ${shown.length!==all.length?'Các luồng bị ẩn giữ nguyên vị trí.':'Ưu tiên chỉ dùng để đánh dấu và lọc.'}</small>
+ <label class=flow-sharing><input type=checkbox ${multiple?'':'disabled'} ${sharing?'checked':''} onchange="shareVariables=this.checked;drawFlowTable()">
+  <span>Chia sẻ biến động giữa các luồng đã chọn
+   <small>${multiple?'Chỉ truyền biến cần dùng sau khi luồng trước PASS. Nếu thiếu biến, bỏ qua luồng phụ thuộc.':'Chọn ít nhất 2 luồng để bật. Các kịch bản trong cùng một luồng luôn dùng chung biến.'}</small>
+  </span></label>
+ ${sharing?flowDependencies(ready.filter(f=>flowSelection.has(f.id))):''}
+ <small>Chạy từ trên xuống, mỗi luồng dùng phiên đăng nhập riêng. Kéo ⠿ để lưu thứ tự. ${shown.length!==all.length?'Các luồng bị ẩn giữ nguyên vị trí.':'Ưu tiên chỉ dùng để đánh dấu và lọc.'}</small>
  <div class=flowScroll>${rows.length?'<table><thead><tr>'+header.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map((row,i)=>`<tr ${dropAttrs('suiteGrip',i)}>${row.map(cell=>'<td>'+cell+'</td>').join('')}</tr>`).join('')+'</tbody></table>':'<p>'+(all.length?'Không có luồng khớp bộ lọc.':'Chưa có luồng trong môi trường này.')+'</p>'}</div>`
 }
 function flowPanel(){
@@ -1091,11 +1274,13 @@ function flowLabel(r){
 function execution(){
  const modes=`<div class=flowModes>${['Chạy độc lập','Chạy theo luồng'].map((name,i)=>`<button aria-pressed="${flowMode===!!i}" onclick="flowMode=${!!i};render()" ${S.job.busy?'disabled':''}>${name}</button>`).join('')}</div>`
  if(!config.env)return setup()
- if(flowMode)return setup()+box(modes+flowPanel())+recentRuns()
+ const warning='<div id=runWarning class=run-error role=alert hidden></div>'
+ if(flowMode)return setup()+box(modes+warning+flowPanel())+recentRuns()
  const panel=`<fieldset class=flowBox ${S.job.busy?'disabled':''}><div class="row flowTools">${searchBox()}<small>Chạy mỗi kịch bản trong một phiên riêng.</small></div><div id=caseTable>${runCaseTable()}</div></fieldset>`
- return setup()+box(modes+panel)+recentRuns()
+ return setup()+box(modes+warning+panel)+recentRuns()
 }
 function drawCaseTable(){
+ if($('runWarning'))$('runWarning').hidden=true
  $('caseTable').innerHTML=runCaseTable()
 }
 function runCaseTable(){
@@ -1103,18 +1288,21 @@ function runCaseTable(){
  const batch=batchControls(false,all,cases)
  const list=table([batch.head,'Kịch bản','Bước','Trạng thái','Thao tác'],cases.map(x=>[
   `<input type=checkbox aria-label="Chọn ${esc(x.name)}" ${selected.has(x.id)?'checked':''} onchange="this.checked?selected.add('${x.id}'):selected.delete('${x.id}');drawCaseTable()">`,
-  esc(x.name),x.steps.length,caseStatus(latest.get(x.id)),btn('Chạy riêng',`start('run',['${x.id}'])`)]))
+  esc(x.name),stepCountCell(x),caseStatus(latest.get(x.id)),btn('Chạy riêng',`start('run',['${x.id}'])`)]))
  const note=S.cases.some(c=>!c.envId)?'<p>Có kịch bản chưa gán môi trường. Vào Kịch bản kiểm thử → Chưa gán → Sửa.</p>':''
  if(!cases.length)return batch.controls+'<p class=batch-empty>'+(all.length?'Không có kịch bản khớp bộ lọc. '+btn('Bỏ lọc','resetCaseFilters();render()'):'Chưa có kịch bản trong môi trường này.')+'</p>'+note
  return batch.controls+'<div class=flowScroll>'+list+'</div>'+note
+}
+function saveDownload(blob,name){
+ const url=URL.createObjectURL(blob),a=document.createElement('a')
+ a.href=url;a.download=name;a.click()
+ setTimeout(()=>URL.revokeObjectURL(url),60000)
 }
 async function transferData(action,file,token=''){
  const resp=await fetch('/backup/'+action,{method:'POST',body:file||new Blob([]),headers:{'X-Preview':token}})
  if(!resp.ok)throw Error('Không kết nối được chức năng sao lưu. Hãy khởi động lại QA Studio.')
  if(resp.headers.get('Content-Type')==='application/zip'){
-  const url=URL.createObjectURL(await resp.blob()),a=document.createElement('a')
-  a.href=url;a.download=resp.headers.get('Content-Disposition').split('"')[1];a.click()
-  setTimeout(()=>URL.revokeObjectURL(url),60000)
+  saveDownload(await resp.blob(),resp.headers.get('Content-Disposition').split('"')[1])
   return
  }
  const result=await resp.json()
@@ -1179,8 +1367,8 @@ function testDataPage(){
   ${btn('＋ Thêm biến','variableForm()','primary')}${btn('Nhập Excel','importVariables()')}
   ${env.id?link('Xuất Excel',exportURL('variables',scope)):'<button disabled title="Chọn môi trường để xuất">Xuất Excel</button>'}
  </div>
- <div class=variable-guide><strong>Biến tĩnh · Sửa tại đây</strong> · Bấm vào tên biến trong bảng để sao chép cú pháp, ví dụ <code>{{ma_phan_anh}}</code>. Để lấy biến động, dùng Thu thập dữ liệu trong kịch bản. Khi sửa giá trị tĩnh, các kịch bản cùng dự án và môi trường sẽ dùng giá trị mới ở lần chạy tiếp theo.
- <details><summary>Hướng dẫn sử dụng</summary>
+ <div class=variable-guide><details><summary>Hướng dẫn sử dụng biến tĩnh và biến động</summary>
+ <p>Bấm vào tên biến để sao chép cú pháp. Khi sửa biến tĩnh, các kịch bản cùng dự án và môi trường sẽ dùng giá trị mới ở lần chạy tiếp theo.</p>
  <p>1. Thêm biến tên <code>ma_phan_anh</code> và nhập giá trị, ví dụ <code>PA001</code>.</p>
  <p>2. Với Nhập, Chọn hoặc Kiểm tra → Bằng, Chứa, chuyển từ Nhập tay sang Biến rồi chọn tên. Để ghép chữ với biến, dùng Nhập tay và dán cú pháp, ví dụ <code>Hồ sơ {{ma_phan_anh}}</code>.</p>
  <p>3. Khi chạy, chọn đúng môi trường. Không cần chọn nguồn Excel. Biến phân biệt chữ hoa và chữ thường. <code>{{user}}</code> và <code>{{pass}}</code> lấy từ Tài khoản.</p>
@@ -1269,7 +1457,7 @@ function render(){
  else if(k==='cases')s=casePage()
  else if(k==='projects')s=box('<h2>'+esc(find('projects',currentProject).name)+'</h2><p>'+S.cases.length+' kịch bản · '+S.runs.length+' lượt chạy · '+S.bugs.length+' phiếu lỗi</p><div class=row>'+projectActions+'</div>')
  else if(k==='runs')s=logPanel()
- else if(k==='record')s=btn('← Kịch bản kiểm thử',"go('cases')")+setup()+box('<p>Thao tác trong cửa sổ Chrome mới. Sau khi nhập, bấm ra ngoài ô để ghi giá trị. Chỉ dùng dữ liệu thử nghiệm. Dừng ghi rồi kiểm tra từng bước.</p>'+btn('● Bắt đầu ghi',"start('record')",'primary')+' '+btn('Dùng '+S.job.steps.length+' bước','edit(null,true)')+table(['Thao tác','Đối tượng','Giá trị'],S.job.steps.map(a=>a.map(esc))))
+ else if(k==='record')s=btn('← Kịch bản kiểm thử',"go('cases')")+setup()+box('<p>Thao tác trong cửa sổ Chrome mới. Sau khi nhập, bấm ra ngoài ô để ghi giá trị. Chỉ dùng dữ liệu thử nghiệm. Dừng ghi rồi kiểm tra từng bước.</p>'+btn('● Bắt đầu ghi',"start('record')",'primary')+' '+(S.job.steps.length?btn('Dùng '+S.job.steps.length+' bước','edit(null,true)'):'')+table(['Thao tác','Đối tượng','Giá trị'],S.job.steps.map(a=>a.map(esc))))
  else if(k==='run')s=execution()
  else if(k==='settings')s=settingsPage()
  else if(k==='docs')s=documentsPage()
@@ -1317,11 +1505,22 @@ async function start(op,ids,confirmed=false,flow=null){
    await send(request)
   },{subtitle:env.name+' · '+env.url,submitLabel:'Chạy'})
  }
- await send(request);await refresh()
+ const warning=$('runWarning')
+ if(warning)warning.hidden=true
+ try{await send(request)}
+ catch(error){
+  if(!warning?.isConnected)throw error
+  warning.textContent=error.message
+  warning.hidden=false
+  warning.scrollIntoView({block:'nearest'})
+  return
+ }
+ await refresh()
 }
-let draftBaseline=''
+let draftBaseline='',caseNotes=[]
+const foldedNotes=new WeakSet()
 function draftState(){
- return JSON.stringify([$('form').elements.namedItem('name').value,$('inspectEnv').value,draft,draft.map(s=>['ref','dynamic'].includes(s.sourceMode)&&!s[2]),draft.map(s=>s.attachment?.ref??(s.attachment?.file?'new':!!s.attachment))])
+ return JSON.stringify([$('form').elements.namedItem('name').value,$('inspectEnv').value,draft,caseNotes,draft.map(s=>['ref','dynamic'].includes(s.sourceMode)&&!s[2]),draft.map(s=>s.attachment?.ref??(s.attachment?.file?'new':!!s.attachment))])
 }
 function dirtyEditor(){
  if(!$('modal').open)return false
@@ -1355,7 +1554,7 @@ function validatePopup(form){
   showFieldError(field,message)
   if(message&&!first)first=field
  }
- if(first){first.focus();first.scrollIntoView({block:'nearest'})}
+ if(first){revealStep(first);first.focus();first.scrollIntoView({block:'nearest'})}
  return !first
 }
 function popup(title,body,save,{subtitle='',submitLabel='Lưu',danger=false}={}){
@@ -1420,7 +1619,10 @@ function explainRun(r){
  const count=msg.match(/resolved to (\d+) elements/i)?.[1]
  const at=n===0?'Mở trang':step?'Bước '+n:'Lỗi thực thi'
  let reason='Không thể hoàn tất thao tác.',help='Mở chi tiết kỹ thuật để xem nguyên nhân.'
- if(r.protected){
+ if(r.pageBusy){
+  reason='Trang chưa sẵn sàng trong thời gian chờ.'
+  help='Kiểm tra lớp tải trên trang và thời gian chờ của bước này. Công cụ chưa thực hiện thao tác.'
+ }else if(r.protected){
   reason='Đã ẩn chi tiết vì phiên chạy có dữ liệu nhạy cảm.'
   help='Kiểm tra đầu vào và điều kiện của bước này. Không lưu ảnh lỗi cho phiên có dữ liệu nhạy cảm.'
  }else if(count||/strict mode violation/i.test(msg)){
@@ -1527,6 +1729,25 @@ function switchPhoto(button){
  img.alt=button.textContent
  img.src=url
 }
+function navigationDetails(r){
+ let count=0
+ const rows=(r.metrics||[]).map((metric,i)=>{
+  const nav=metric.navigation
+  if(!nav)return ''
+  const events=nav.changes||[],changed=events.length||nav.before!==nav.after
+  if(changed)count++
+  const path=nav.before===nav.after&&!changed?esc(nav.before)+' · Không đổi':
+   esc(nav.before)+' → '+esc(nav.after)
+  const pause=nav.pauseMs?`<small>Nghỉ đầu bước · ${nav.pauseMs} ms</small>`:''
+  const timeline=events.map(e=>`<small>+${esc(e.ms)} ms → ${esc(e.to)}</small>`).join('')
+  const style=metric.status==='Lỗi'?'failed':changed?'changed':''
+  return `<li class="${style}"><b>Bước ${i+1} · ${esc(r.steps[i][0])}</b><div>${path}${pause}${timeline}${nav.truncated?'<small>Chỉ hiện 20 lần đầu.</small>':''}</div></li>`
+ }).join('')
+ if(!rows)return ''
+ return `<details class=run-tech><summary>Lịch sử chuyển trang · ${count} bước có điều hướng</summary>
+ <small>URL đầu → cuối bước. Thời gian tính từ đầu bước, gồm cả lúc nghỉ. Cùng mã # là cùng URL trong kịch bản này. Đã ẩn thông tin riêng tư.</small>
+ <ol class=route-log style="padding:0">${rows}</ol></details>`
+}
 async function detail(id){
  const {run:r}=await send({op:'runDetail',id})
  if($('modal').open)return
@@ -1534,6 +1755,8 @@ async function detail(id){
  const err=r.error?explainRun(r):null,m=r.metrics?.[err?.n-1]
  const comparison=m?'<div style="overflow-wrap:anywhere">Mong đợi — '+esc(m.expected||'(trống)')+'<br>Thực tế — '+esc(m.actual||err.reason)+'</div>':''
  const counts={'Đạt':0,'Lỗi':0,'Chưa chạy':0}
+ if(r.status==='Đã dừng')counts['Đã dừng']=0
+ const context=(r.reason?'<p class=amber>'+esc(r.reason)+'</p>':'')+(r.received?.length?'<p>Đã nhận biến từ luồng trước · '+r.received.map(esc).join(', ')+'</p>':'')
  const meta='<div class="row run-meta">'+badge(r.status)+esc([r.date,r.env,r.account,r.seconds!=null?r.seconds+' giây':''].filter(Boolean).join(' · '))+'</div>'+(r.batch?'<p><b>'+esc(r.flowName)+'</b> · Kịch bản '+esc(r.position)+'/'+esc(r.flowSize)+' · '+esc(flowSummary(r.flowResult||'Chưa tổng kết'))+'</p>'+batchDetails(r):'')
  const summary=err?'<section class="run-error"><strong>'+esc([r.failureGroup,err.at].filter(Boolean).join(' · '))+' · '+esc(err.reason)+'</strong>'+comparison+(err.help?'<div>'+esc(err.help)+'</div>':'')+'</section>':''
  const hasValues=r.steps.some(s=>s[2])
@@ -1551,7 +1774,7 @@ async function detail(id){
  const tech=err?'<details class="run-tech"><summary>Chi tiết kỹ thuật</summary><pre id=rawLog>'+esc(r.error)+'</pre>'+btn('Sao chép log','copyLog(this)')+'</details>':''
  const shot=failurePhoto(r)
  const actions='<div class=row style="margin-top:14px">'+(find('cases',r.case).id?btn(r.batch?'Chạy lại riêng':'Chạy lại','retryRun()','primary')+btn('Sửa kịch bản','editRun()'):'<small>Kịch bản gốc đã bị xóa</small>')+(err?btn('Tạo phiếu lỗi',"$('modal').close();go('bugs');manage('','"+id+"')"):'')+'</div>'
- popup(esc(r.name),meta+summary+totals+grid+shot+tech+actions)
+ popup(esc(r.name),meta+context+summary+totals+grid+navigationDetails(r)+shot+tech+actions)
  const panel=document.querySelector('.run-grid'),bad=panel.querySelector('.failed')
  if(bad)panel.scrollTop=bad.getBoundingClientRect().top-panel.getBoundingClientRect().top-panel.clientHeight/2
 }
@@ -1590,15 +1813,18 @@ function editorEnvironment(env){
 }
 function edit(id='',record=false,copy=null){
  let x=copy||find('cases',id);editing=id||'';draft=structuredClone(record?S.job.steps:x.steps||[])
+ caseNotes=structuredClone(record?[]:x.notes||[])
  if(!record&&!copy)draft.forEach((s,i)=>{
   if(x.fixedFiles?.[i])s.attachment={ref:x.fixedFiles[i]}
  })
  const caseEnv=record?S.job.recordEnv:x.envId||(id||find('env',scope).production?'':scope||editorTab?.env||'')
  if(caseEnv)editorEnvironment(caseEnv)
- popup('Soạn kịch bản',`<label>Tên kịch bản<input required name=name value="${esc(x.name)}"></label>
- <details><summary>Trợ lý AI · Tạo hoặc sửa các bước</summary><p>${S.ai?'Nội dung bên dưới và các bước hiện tại sẽ gửi đến OpenAI. Xóa thông tin nhạy cảm trước khi gửi.':'Cần thiết lập OPENAI_API_KEY trước khi mở ứng dụng.'}</p><textarea id=promptText placeholder="Ví dụ: Nút Tạo đơn đã đổi thành Lưu đơn. Sửa bước tương ứng."></textarea>${btn('Gửi và đề xuất','suggest(this)')}<div id=proposal></div></details>
- <label>Môi trường của kịch bản<select required name=env id=inspectEnv onchange="editorEnvironment(this.value);draw()"><option value="">Chọn môi trường</option>${opts(S.env,caseEnv)}</select></label>
- <small>◎ Chọn trên website · ⌕ Kiểm tra định vị · {x} Chèn biến vào đối tượng · ⠿ Kéo đổi vị trí</small>
+ popup('Soạn kịch bản',`<div class=editor-config><label>Tên kịch bản<input required name=name value="${esc(x.name)}"></label>
+ <label>Môi trường của kịch bản<select required name=env id=inspectEnv onchange="editorEnvironment(this.value);draw()"><option value="">Chọn môi trường</option>${opts(S.env,caseEnv)}</select></label></div>
+ <div class=editor-help>
+ <details><summary>Trợ lý AI</summary><p>${S.ai?'Nội dung bên dưới và các bước hiện tại sẽ gửi đến OpenAI. Xóa thông tin nhạy cảm trước khi gửi.':'Cần thiết lập OPENAI_API_KEY trước khi mở ứng dụng.'}</p><textarea id=promptText placeholder="Ví dụ: Nút Tạo đơn đã đổi thành Lưu đơn. Sửa bước tương ứng."></textarea>${btn('Gửi và đề xuất','suggest(this)')}<div id=proposal></div></details>
+
+
 
  <details><summary>Hướng dẫn các bước</summary>
  <p>Đối tượng động · Bôi đen phần cần thay rồi bấm {x}. Ví dụ <code>role=link|{{ma_don}}</code>, <code>css=[data-id="{{ma_don}}"]</code> hoặc <code>//a[text()='{{ma_don}}']</code>. Biến từ bước Thu thập dữ liệu chỉ có khi chạy đến bước đó. Không dùng tài khoản hoặc biến nhạy cảm.</p>
@@ -1608,34 +1834,39 @@ function edit(id='',record=false,copy=null){
  <p>Tải tệp lên nhận ô input[type=file]. Tệp cố định lưu bản sao trên máy. Chọn khi chạy chỉ dùng tệp trong một lượt. Khi nhân bản hoặc nhập Excel, hãy chọn lại tệp nếu cần dùng cố định.</p>
  <p>Chọn Biến tĩnh để dùng giá trị đã lưu trong Dữ liệu kiểm thử, Biến động để lấy kết quả bước trước, hoặc Nhập tay để ghép chữ với biến, ví dụ <code>Hồ sơ {{ma_don}}</code>. Tài khoản nằm trong nhóm Biến tĩnh khi nhập.</p>
  <p>Thu thập dữ liệu → Chọn trên website → kiểm tra giá trị → Áp dụng. Nếu có nhiều dòng, nhập nội dung duy nhất của một ô khác cùng dòng hoặc chọn biến. Đặt tên mới, ví dụ <code>ma_moi</code>, rồi dùng <code>{{ma_moi}}</code> trong cùng lượt chạy.</p>
- </details><div id=steps></div>
+ <p>Dùng nút ngắm để chọn phần tử, kính lúp để kiểm tra và ⠿ để kéo đổi vị trí. Ghi chú chỉ dùng khi soạn, không ảnh hưởng kết quả chạy.</p>
+ </details><span id=stepCount></span><button id=foldAll type=button hidden onclick="toggleAllNotes()"></button></div>
+ <div class=step-heading aria-hidden=true><span>STT</span><span>Thao tác</span><span>Điều kiện / Đối tượng</span><span>Giá trị</span><span title="Thời gian chờ tối đa">Giới hạn (s)</span></div>
+ <div id=steps></div>
  <div id=refPicker popover=auto aria-label="Danh sách biến"></div>
  <div id=checkWarning class=check-warning hidden>Chưa có bước kiểm tra kết quả. <button type=button onclick="stepAction(draft.length,'before')">＋ Thêm kiểm tra</button></div>`,async d=>{
   if(x.envId&&x.envId!==d.env&&draft.some(s=>s.attachment?.ref))throw Error('Khi đổi môi trường, hãy chọn lại tệp cố định hoặc chuyển sang Chọn khi chạy.')
   if(x.envId&&x.envId!==d.env&&!copy&&!confirm('Chuyển kịch bản sang môi trường khác? Lịch sử cũ vẫn thuộc môi trường ban đầu. Để giữ cả hai phiên bản, hãy dùng Nhân bản.'))throw Error('Chưa đổi môi trường.')
   const pending=draft.findIndex((s,i)=>$('match'+i)?.classList.contains('capture-review'))
-  if(pending>=0)throw Error('Bước '+(pending+1)+' · Hãy áp dụng hoặc hủy lựa chọn dữ liệu trước khi lưu.')
+  if(pending>=0){revealStep($('match'+pending));throw Error('Bước '+(pending+1)+' · Hãy áp dụng hoặc hủy lựa chọn dữ liệu trước khi lưu.')}
   const missing=draft.findIndex(([a,q])=>captures(a)&&!q.trim())
-  if(missing>=0)throw Error('Bước '+(missing+1)+' · Chọn và áp dụng dữ liệu hoặc nhập đường dẫn trước ID.')
+  if(missing>=0){revealStep($('match'+missing));throw Error('Bước '+(missing+1)+' · Chọn và áp dụng dữ liệu hoặc nhập đường dẫn trước ID.')}
   const emptyRef=draft.findIndex(s=>usesReference(s)&&!referenceName(s[2]))
   if(emptyRef>=0){
+   revealStep($('valueSource'+emptyRef))
    $('valueSource'+emptyRef).querySelector('.ref-trigger').focus()
    throw Error('Bước '+(emptyRef+1)+' · Hãy chọn biến hoặc chuyển sang Nhập tay.')
   }
   const invalid=draft.findIndex(([a,q])=>usesLocator(a)&&isPickerMarkup(q))
   if(invalid>=0){
+   revealStep($('match'+invalid))
    $('steps').querySelectorAll('.target-field input')[invalid].focus()
-   throw Error('Bước '+(invalid+1)+' đang chứa HTML. Bấm ◎ để chọn lại phần tử hoặc nhập CSS, XPath.')
+   throw Error('Bước '+(invalid+1)+' đang chứa HTML. Bấm nút ngắm để chọn lại phần tử hoặc nhập CSS, XPath.')
   }
   if(!$('checkWarning').hidden&&!confirm('Chưa có bước kiểm tra kết quả. Chọn OK để vẫn lưu hoặc Hủy để thêm kiểm tra.'))throw Error('Hãy thêm bước kiểm tra kết quả.')
   const steps=structuredClone(draft)
   const fixedFiles=await prepareFiles(steps)
-  await send({...d,op:'save',kind:'cases',id:editing,steps,fixedFiles})
+  await send({...d,op:'save',kind:'cases',id:editing,steps,fixedFiles,notes:caseNotes})
   if(page==='cases'){scope=d.env;changeEnv(d.env);resetCaseFilters()}
  })
  const bar=$('form').querySelector('.popup-actions')
  bar.classList.add('editor-actions')
- bar.insertAdjacentHTML('afterbegin',btn('＋ Thêm bước',"stepAction(draft.length,'before')")+'<div id=inspectNote role=status></div><span id=editorSession class=editor-session></span><span class=grow></span>')
+ bar.insertAdjacentHTML('afterbegin',btn('＋ Thêm bước',"stepAction(draft.length,'before')")+btn('＋ Ghi chú','addNote(draft.length)','add-note')+'<div id=inspectNote role=status></div><span id=editorSession class=editor-session></span><span class=grow></span>')
  showEditorTab()
  draw()
  draftBaseline=draftState()
@@ -1651,7 +1882,7 @@ window.addEventListener('pagehide',()=>{
  if(editorTab)navigator.sendBeacon('/api',JSON.stringify({...editorTab,op:'endEditor'}))
 })
 const actions=['Mở','Bấm','Nhập','Chọn','Phím','Tích','Tải tệp lên','Kiểm tra','Lưu biến']
-const captureSources={'Lưu biến':'Phần tử / ô nhập','Lấy mã thông báo':'Mã thông báo','Lấy ID từ URL':'ID từ URL'}
+const captureSources={'Lưu biến':'Phần tử / ô nhập','Lấy mã thông báo':'Mã thông báo','Lấy mã số':'Mã số','Lấy ID từ URL':'ID từ URL'}
 function captures(a){return Object.hasOwn(captureSources,a)}
 const savedScope='Dữ liệu kiểm thử'
 function captureScope(i,save){
@@ -1930,7 +2161,7 @@ function stepHint(a,i){
   '<small>Tự dùng bản sao đã lưu trong kịch bản · Tối đa 20 MB mỗi kịch bản · Sao lưu đầy đủ có kèm tệp. Excel chỉ lưu tên.</small>':
   '<small>Đặt tên gợi nhớ. Chọn tệp thật trước mỗi lượt chạy.</small>'
  if(captures(a)){
-  const hint=a==='Lấy ID từ URL'?'Ví dụ /orders/42 → nhập /orders/ để lấy 42.':a==='Lấy mã thông báo'?'Chọn vùng thông báo có một mã chứa số, ví dụ Đã tạo DH-42.':'Chọn phần tử chứa dữ liệu hoặc ô nhập. Tránh chọn theo chính mã sẽ thay đổi.'
+  const hint=a==='Lấy ID từ URL'?'Ví dụ /orders/42 → nhập /orders/ để lấy 42.':a==='Lấy mã thông báo'?'Chọn thông báo có một mã gồm chữ và số, ví dụ Đã tạo DH-42.':a==='Lấy mã số'?'Chọn riêng số hoặc thông báo như Mã đơn 00123. Giữ nguyên số 0 đầu.':'Chọn phần tử chứa dữ liệu hoặc ô nhập. Tránh chọn theo chính mã sẽ thay đổi.'
   return `<small class=capture-hint><button type=button onclick="inspectStep(${i},'check',true)">Xem thử</button> ${hint} Dùng <code>{{${esc(draft[i][2]||'ten_bien')}}}</code>.
    <span class=capture-scope>Phạm vi lưu
     <select aria-label="Phạm vi lưu bước ${i+1}" onchange="captureScope(${i},this.value==='save')">
@@ -1939,7 +2170,7 @@ function stepHint(a,i){
     </select><span aria-live=polite></span>
    </span><strong class="capture-error red" role=alert></strong></small>`
  }
- if(a==='Số lượng')return '<small>Nhập bộ chọn chung cho các dòng. Bấm ⌕ để đếm các phần tử đang hiển thị.</small>'
+ if(a==='Số lượng')return '<small>Nhập bộ chọn chung cho các dòng. Bấm kính lúp để đếm các phần tử đang hiển thị.</small>'
  if(a==='Chờ cố định')return '<small>Ưu tiên kiểm tra điều kiện để tiếp tục ngay khi trang sẵn sàng.</small>'
  return ''
 }
@@ -2016,16 +2247,28 @@ function changeAction(i,a){
  if(a==='Chờ cố định'||a==='Dữ liệu')s.length=3
  s[0]=a;draw()
 }
+function editorRows(){
+ const rows=draft.slice()
+ for(let i=caseNotes.length-1;i>=0;i--)rows.splice(caseNotes[i].at,0,caseNotes[i])
+ return rows
+}
 function moveStep(from,to){
- if(from===to||to<0||to>=draft.length)return
- draft.splice(to,0,draft.splice(from,1)[0])
+ const rows=editorRows()
+ if(from===to||to<0||to>=rows.length)return
+ rows.splice(to,0,rows.splice(from,1)[0])
+ draft.length=caseNotes.length=0
+ for(const row of rows){
+  if(Array.isArray(row))draft.push(row)
+  else{row.at=draft.length;caseNotes.push(row)}
+ }
  draw()
  const handle=$('steps').querySelectorAll('.step-grip')[to]
+ if(caseNotes.length)revealStep(handle)
  handle.focus({preventScroll:true})
  handle.closest('.step-block').scrollIntoView({block:'nearest'})
 }
 function dragStep(event,from){
- if(event.button!==0||!event.isPrimary||draft.length<2)return
+ if(event.button!==0||!event.isPrimary||draft.length+caseNotes.length<2)return
  const handle=event.currentTarget,modal=$('modal'),list=$('steps')
  const rows=[...list.querySelectorAll('.step-block')],pointer=event.pointerId
  let x=event.clientX,y=event.clientY,to=from,frame,started=false
@@ -2039,10 +2282,10 @@ function dragStep(event,from){
   const bounds=modal.getBoundingClientRect()
   const inside=x>=bounds.left&&x<=bounds.right&&y>=bounds.top&&y<=bounds.bottom
   rows[to].classList.remove('insert-before','insert-after')
-  to=inside?rows.findIndex(row=>y<row.getBoundingClientRect().bottom):from
-  if(to<0)to=rows.length-1
+  to=inside?rows.findIndex(row=>!row.hidden&&y<row.getBoundingClientRect().bottom):from
+  if(to<0)to=rows.findLastIndex(row=>!row.hidden)
   if(to!==from)rows[to].classList.add(to<from?'insert-before':'insert-after')
-  note.textContent=inside?'Bước '+(from+1)+' → vị trí '+(to+1):'Hủy di chuyển'
+  note.textContent=inside?(handle.getAttribute('aria-label')+' → dòng '+(to+1)):'Hủy di chuyển'
   note.style.left=Math.max(bounds.left,Math.min(x+14,bounds.right-180))+'px'
   note.style.top=Math.max(bounds.top,Math.min(y+12,bounds.bottom-42))+'px'
  }
@@ -2077,16 +2320,87 @@ function dragStep(event,from){
 }
 function stepAction(i,action){
  if(!action)return
- if(action==='delete')draft.splice(i,1)
+ if(action==='note')return addNote(i)
+ if(action==='delete'){
+  draft.splice(i,1)
+  for(const note of caseNotes)if(note.at>i)note.at--
+ }
  else{
   if(draft.length>=200)return alert('Tối đa 200 bước.')
   const next=action==='copy'?structuredClone(draft[i]):['Thấy','','']
-  if(action!=='before')i++
+  const index=action==='before'?i:i+1
+  for(const note of caseNotes)if(note.at>i)note.at++
+  i=index
   draft.splice(i,0,next)
  }
  draw()
- const block=$('steps').children[i]
- if(block)block.scrollIntoView({block:'nearest'})
+ const block=$('steps').children[stepPosition(i)]
+ if(block){revealStep(block);block.scrollIntoView({block:'nearest'})}
+}
+function stepPosition(i){return i+caseNotes.filter(n=>n.at<=i).length}
+function addNote(at){
+ if(caseNotes.length>=200)return alert('Tối đa 200 ghi chú.')
+ const note={at,text:''}
+ caseNotes.push(note)
+ caseNotes.sort((a,b)=>a.at-b.at)
+ draw()
+ const input=$('steps').querySelectorAll('.editor-note textarea')[caseNotes.indexOf(note)]
+ input.focus();input.scrollIntoView({block:'nearest'})
+}
+function removeNote(i){
+ if(caseNotes[i].text.trim()&&!confirm('Xóa ghi chú này? Các bước vẫn được giữ lại.'))return
+ caseNotes.splice(i,1);draw()
+}
+function setNoteFold(i,fold){
+ const note=caseNotes[i]
+ if(fold)foldedNotes.add(note)
+ else foldedNotes.delete(note)
+ const row=$('steps').children[note.at+i],button=row.querySelector('.note-toggle')
+ button.setAttribute('aria-expanded',String(!fold))
+ button.textContent=fold?'▸':'▾'
+ for(let next=row.nextElementSibling;next&&!next.classList.contains('editor-note');next=next.nextElementSibling)next.hidden=fold
+}
+function toggleNote(i){
+ setNoteFold(i,!foldedNotes.has(caseNotes[i]))
+ updateGroupControls()
+}
+function noteSize(i){
+ return (caseNotes[i+1]?.at??draft.length)-caseNotes[i].at
+}
+function updateGroupControls(){
+ const control=$('foldAll')
+ if(control?.id!=='foldAll')return
+ $('stepCount').textContent=draft.length+' bước'
+ const groups=caseNotes.filter((_,i)=>noteSize(i)>0)
+ control.hidden=!groups.length
+ control.textContent=groups.every(n=>foldedNotes.has(n))?'Mở rộng tất cả':'Thu gọn tất cả'
+}
+function toggleAllNotes(){
+ const fold=caseNotes.some((note,i)=>noteSize(i)>0&&!foldedNotes.has(note))
+ for(const [i,note] of caseNotes.entries()){
+  if(noteSize(i)>0&&foldedNotes.has(note)!==fold)setNoteFold(i,fold)
+ }
+ updateGroupControls()
+}
+function revealStep(field){
+ const row=field.closest('.step-block[hidden]')
+ if(row){
+   const index=[...$('steps').children].indexOf(row)
+   const previous=caseNotes.findLastIndex((n,i)=>n.at+i<index)
+  if(previous>=0)toggleNote(previous)
+ }
+}
+function rowGrip(pos,label,text=''){
+ return `<button type=button class=step-grip title="Kéo để đổi vị trí hoặc dùng phím ↑ ↓" aria-label="${label}" onpointerdown="dragStep(event,${pos})" onkeydown="if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();moveStep(${pos},${pos}+(event.key==='ArrowUp'?-1:1))}">${text}</button>`
+}
+function renderNote(note,i){
+ const count=noteSize(i),fold=foldedNotes.has(note)
+ return `<div class="step-block editor-note">
+  ${rowGrip(note.at+i,'Di chuyển ghi chú '+(i+1))}
+  <button type=button class=note-toggle aria-label="Thu gọn hoặc mở nhóm ${i+1}" aria-expanded="${!fold}" ${count?'':'disabled'} onclick="toggleNote(${i})">${fold?'▸':'▾'}</button>
+  <label><textarea rows=1 maxlength=1000 required aria-label="Ghi chú ${i+1}" placeholder="Nhập ghi chú hoặc tên nhóm bước…" oninput="caseNotes[${i}].text=this.value">${esc(note.text)}</textarea></label>
+  <span class=note-count>${count?count+' bước':'Ghi chú'}</span>
+  <button type=button class=note-remove title="Xóa ghi chú" aria-label="Xóa ghi chú ${i+1}" onclick="removeNote(${i})">×</button></div>`
 }
 function locatorQuality(query){
  if(locatorRisk.classify(query))return 'low'
@@ -2167,29 +2481,37 @@ function rowCondition(q){
 }
 function captureField(i,q){
  const title=!q?'Chọn trên website':rowCondition(q)?'Đã chọn theo dòng · Đổi':'Đã chọn dữ liệu · Đổi'
- return `<div class=capture-main><span>Dữ liệu cần lấy</span><button type=button class=capture-pick onclick="inspectStep(${i},'pick')">◎ ${title}</button></div>`
+ return `<div class=capture-main><span>Dữ liệu cần lấy</span><button type=button class=capture-pick onclick="inspectStep(${i},'pick')">${title}</button></div>`
 }
 function captureAdvanced(i,q){
  return `<details class=capture-extra><summary>Nâng cao · Định vị phần tử</summary>
   <div class=target-field><input aria-label="Định vị bước ${i+1}" placeholder="CSS, XPath hoặc nhãn" value="${esc(q)}" oninput="draft[${i}][1]=this.value;clearMatch(${i});this.closest('.step-block').querySelector('.capture-main').outerHTML=captureField(${i},this.value)"></div></details>`
 }
 function draw(){
- $('steps').innerHTML=draft.map(([a,q,v,t=''],i)=>{
+ let notesSeen=0,folded=false
+ $('steps').innerHTML=editorRows().map((row,pos)=>{
+  if(!Array.isArray(row)){
+   folded=foldedNotes.has(row)
+   return renderNote(row,notesSeen++)
+  }
+  const i=pos-notesSeen
+  let [a,q,v,t='']=row
   if(a==='Chờ hiển thị')a='Thấy'
   const collecting=captures(a)&&usesLocator(a),urlId=a==='Lấy ID từ URL',fixed=a==='Chờ cố định',url=a==='Chờ chuyển trang',noTarget=fixed||a==='Chờ tải trang'
   const base=S.timeouts[url?'url':['Mở','Chờ tải trang'].includes(a)?'load':'element']
   const noTimeout=fixed||a==='Dữ liệu'
-  return `<div class=step-block><div class="step ${usesValue(a)?'has-value':''} ${captures(a)||Object.hasOwn(conditions,a)||['Tích','Bỏ tích','Tải tệp lên'].includes(a)?'has-condition':''}"><button type=button class=step-grip title="Kéo để đổi vị trí hoặc dùng phím ↑ ↓" aria-label="Di chuyển bước ${i+1}" onpointerdown="dragStep(event,${i})" onkeydown="if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();moveStep(${i},${i}+(event.key==='ArrowUp'?-1:1))}">${i+1}</button>
+  return `<div class=step-block ${folded?'hidden':''}><div class="step ${usesValue(a)?'has-value':''} ${captures(a)||Object.hasOwn(conditions,a)||['Tích','Bỏ tích','Tải tệp lên'].includes(a)?'has-condition':''}">${rowGrip(pos,'Di chuyển bước '+(i+1),i+1)}
    ${actionFields(a,i)}
    ${collecting?captureField(i,q):`<div class=target-field ${noTarget?'hidden':''}><label>${urlId?'Đường dẫn trước ID':url?'URL đích hoặc mẫu':'Đối tượng'}<input ${noTarget?'disabled':'required'} placeholder="${urlId?'/orders/':url?'/home':a==='Dữ liệu'?'Khóa Excel':a==='Mở'?'Đường dẫn':'Đối tượng'}" value="${esc(q)}" oninput="draft[${i}][1]=this.value;clearMatch(${i})"></label>${toolsForStep(a,i)}</div>`}
    ${valueField(a,v,i)}
    <label class=step-time ${noTimeout?'hidden':''}>Timeout (s)<input type=number min=1 max=300 ${noTimeout?'disabled':''} placeholder="${noTimeout?'—':base}" value="${esc(t)}" oninput="draft[${i}][3]=this.value"></label>
-   <select class=more aria-label="Tùy chọn bước ${i+1}" onchange="stepAction(${i},this.value);this.value=''"><option value="">⋮</option><option value=before>Chèn trước</option><option value=after>Chèn sau</option><option value=copy>Nhân bản</option><option value=delete>Xóa bước</option></select></div>
+   <select class=more aria-label="Tùy chọn bước ${i+1}" onchange="stepAction(${i},this.value);this.value=''"><option value="">⋮</option><option value=before>Chèn trước</option><option value=after>Chèn sau</option><option value=note>Ghi chú phía trên</option><option value=copy>Nhân bản</option><option value=delete>Xóa bước</option></select></div>
    ${stepHint(a,i)}
    ${collecting?captureAdvanced(i,q):''}
    ${usesLocator(a)?`<div id="locatorNote${i}" class=locator-note></div>`:''}
    <div class=match id="match${i}">${collecting&&locatorRisk.classify(q)?'<span class=locator-alert>Định vị có thể thay đổi theo dữ liệu. Hãy chọn lại trên website.</span>':!noTarget&&!url&&!collecting&&a!=='Dữ liệu'&&locatorQuality(q)==='low'?'<div class=locator-info>'+locatorSummary(q,false)+'</div>':''}</div></div>`
  }).join('')
+ updateGroupControls()
  syncVariables()
  const warning=$('checkWarning')
  if(warning?.id==='checkWarning')warning.hidden=!draft.length||draft.some(([a])=>Object.hasOwn(conditions,a)||['Chờ hiển thị','Dữ liệu'].includes(a))
@@ -2291,7 +2613,7 @@ function locatorNote(i,records=storedVariables($('inspectEnv')?.value),alternati
 }
 function toolsForStep(a,i){
  if(!usesLocator(a))return ''
- return `<div class=step-tools><button type=button title="Chọn trên website" onclick="inspectStep(${i},'pick')">◎</button><button type=button id="check${i}" title="Kiểm tra định vị" aria-label="Kiểm tra" onclick="inspectStep(${i},'check')">⌕</button><button class=locator-var type=button aria-expanded=false aria-controls=refPicker title="Chèn biến vào đối tượng" aria-label="Biến đối tượng bước ${i+1}" onclick="openReferences(${i},this,true)">{x}</button></div>`
+ return `<div class=step-tools><button type=button title="Chọn trên website" onclick="inspectStep(${i},'pick')"><svg viewBox="0 0 24 24" aria-hidden=true><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button><button type=button id="check${i}" title="Kiểm tra định vị" aria-label="Kiểm tra" onclick="inspectStep(${i},'check')"><svg viewBox="0 0 24 24" aria-hidden=true><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M7 10l2 2 4-4"/></svg></button><button class=locator-var type=button aria-expanded=false aria-controls=refPicker title="Chèn biến vào đối tượng" aria-label="Biến đối tượng bước ${i+1}" onclick="openReferences(${i},this,true)">{x}</button></div>`
 }
 function clearMatch(i){
  if(draft[i][0]==='Chờ chuyển trang'){
@@ -2311,7 +2633,7 @@ function clearMatch(i){
  }
  if(usesLocator(draft[i][0])&&isPickerMarkup(draft[i][1])){
   node.className='match locator-review'
-  node.textContent='HTML dùng để gửi hỗ trợ. Bấm ◎ để chọn trực tiếp hoặc nhập CSS, XPath vào ô Đối tượng.'
+  node.textContent='HTML dùng để gửi hỗ trợ. Bấm nút ngắm để chọn trực tiếp hoặc nhập CSS, XPath vào ô Đối tượng.'
  }
 }
 function rowQuery(template,key){
@@ -2471,6 +2793,7 @@ function applyProposed(){
  const uploads=draft.filter(s=>s[0]==='Tải tệp lên'&&s.attachment)
  if(uploads.length&&!confirm('Sau khi thay các bước, hãy chọn lại tệp cố định cho từng bước tải tệp. Tiếp tục?'))return
  draft=proposed
+ for(const note of caseNotes)note.at=Math.min(note.at,draft.length)
  for(const s of draft)if(s[0]==='Tải tệp lên'){s.attachment={};s[2]=''}
  draw()
 }

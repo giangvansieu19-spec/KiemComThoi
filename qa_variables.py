@@ -32,6 +32,10 @@ def outputs(steps):
     return {s[2] for s in steps if qa_steps.saves_capture(s)}
 
 
+def captures(steps):
+    return {s[2] for s in steps if s[0] in qa_steps.CAPTURES}
+
+
 def usage(cases):
     result = {}
     for case in cases:
@@ -127,12 +131,36 @@ def import_excel(content):
 
 
 class Runtime(dict):
-    """Shared only within one browser context. Derived data can remain on later pages."""
+    """One browser context. Only declared captures may cross into another."""
     protected = False
 
     def __init__(self):
         super().__init__()
         self.failed_outputs = set()
+        self.imported = set()
+        self.private_names = set()
+        self.local_only = set()
+        self.offers = set()
+
+    def receive(self, shared, names, protected):
+        self.imported = set(names)
+        self.protected = bool(self.imported & protected)
+        self.update((name, shared[name]) for name in names)
+
+    def transferable(self, names, account):
+        # Only captured outputs are candidates. Never copy the full session.
+        hidden = [self[k] for k in self.private_names if self.get(k)]
+        if account.get('user'):
+            hidden.append(account['user'])
+        def contains_secret(value):
+            compact = re.sub(r'[\s().+-]', '', value.casefold())
+            for secret in hidden:
+                token = re.sub(r'[\s().+-]', '', secret.casefold())
+                if secret.casefold() in value.casefold() or (len(token)>=4 and token in compact):
+                    return True
+            return False
+        return {k:self[k] for k in names if k in self and k not in self.local_only
+                and k not in self.private_names and not contains_secret(self[k])}
 
     def load(self, records, names, decrypt):
         if names & self.failed_outputs:
@@ -141,11 +169,12 @@ class Runtime(dict):
         private = set()
         for r in records:
             key = r['name']
-            if key not in names:
+            if key not in names or key in self.imported:
                 continue
             if r['sensitive']:
                 self.protected = True
                 private.add(key)
+                self.private_names.add(key)
                 try:
                     self[key] = decrypt(r['secret'], True)
                 except (KeyError, OSError, ValueError) as error:

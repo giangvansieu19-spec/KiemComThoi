@@ -16,7 +16,7 @@ def test():
             app.put('cases',dict(envId=env['id'],name=text,steps=[['Nhập','label=Khách hàng','Minh Anh'],['Bấm','Tạo đơn',''],['Thấy',text,'','3']]))
         threading.Thread(target=server.serve_forever,daemon=True).start()
         with sync_playwright() as p:
-            b=p.chromium.launch(channel='chrome')
+            b=p.chromium.launch(channel='chrome',headless=True)
             page=b.new_page()
             page.set_default_timeout(8000)
             page.on('pageerror',lambda e: print('JS',ascii(e)))
@@ -48,6 +48,9 @@ def test():
             page.locator('#caseSearch').fill('Sai')
             page.locator('.case-state').click()
             page.locator('#modal .run-meta .red').wait_for()
+            page.locator('#modal summary').filter(has_text='Lịch sử chuyển trang').click()
+            page.locator('#modal .route-log li.failed').wait_for()
+            assert page.locator('#modal .route-log').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
             click('Tạo phiếu lỗi')
             click('Lưu')
             page.wait_for_function('S.bugs.length===1')
@@ -56,12 +59,20 @@ def test():
             assert page.locator('.log-choice').count()==0
             click('Xem tất cả →')
             assert page.locator('.log-choice').count()==1
-            click('Xóa tất cả')
+            page.locator('#logSearch').fill('Sai')
+            with page.expect_download() as download:
+                click('Xuất Excel (1)')
+            book=openpyxl.load_workbook(io.BytesIO(download.value.path().read_bytes()))
+            assert book.active.max_row==2 and book.active['B2'].value=='Sai'
+            click('Bỏ lọc')
+            page.locator('.log-menu summary').click()
+            click('Xóa tất cả (1) · Mọi trang')
             click('Hủy')
             assert len(app.rows('runs'))==2
             click('Lịch sử & báo cáo')
             page.locator('#logAll').check()
-            click('Xóa đã chọn')
+            page.locator('.log-menu summary').click()
+            click('Xóa đã chọn (1)')
             page.locator('[name=backup]').check()
             click('Xác nhận xóa')
             page.wait_for_function('S.runs.length===1',timeout=5000)

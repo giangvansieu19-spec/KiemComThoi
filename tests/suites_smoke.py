@@ -1,5 +1,7 @@
 """Test saved flows against the local demo and a disposable database."""
 from pathlib import Path
+import io
+import openpyxl
 from tempfile import TemporaryDirectory
 from threading import Thread
 from playwright.sync_api import sync_playwright
@@ -33,7 +35,31 @@ def main():
                     page.evaluate('section=>go(section)',section)
                     assert page.locator('#heading').inner_text().strip(),section
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(section,width)
+            page.evaluate("go('cases')")
+            page.locator('#sharedEnv').select_option(env['id'])
+            assert 'Môi trường' not in page.locator('.case-list th').all_text_contents()
+            page.set_viewport_size(dict(width=390,height=800))
+            assert page.locator('.case-list').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+            page.locator('.menu-toggle').click()
+            page.locator('#menu').get_by_text('Kịch bản kiểm thử',exact=True).click()
+            assert not page.locator('#menu').is_visible()
+            page.set_viewport_size(dict(width=1366,height=840))
+            ranks=page.locator('.listGrip')
+            ranks.first.drag_to(ranks.last)
+            page.wait_for_function("!savingOrder && caseList(runCases()).items[0].name==='First'")
+            page.reload()
+            page.wait_for_function('!!S')
+            page.evaluate("go('cases')")
+            page.locator('#sharedEnv').select_option(env['id'])
+            names=page.locator('.case-list td:nth-child(2)')
+            assert names.all_inner_texts()==['First','Second']
+            page.locator('#caseSort').select_option('za')
+            assert names.all_inner_texts()==['Second','First'] and ranks.count()==0
             page.evaluate("go('run')")
+            standalone=page.locator('#caseTable td:nth-child(2)')
+            assert standalone.all_inner_texts()==['Second','First']
+            page.locator('#caseSort').select_option('custom')
+            assert standalone.all_inner_texts()==['First','Second']
             page.get_by_text('Chạy theo luồng',exact=True).click()
             page.get_by_text('＋ Tạo luồng',exact=True).click()
             page.locator('#flowName').fill('A')
@@ -82,6 +108,56 @@ def main():
             page.locator('.flowResult').first.click()
             assert page.locator('#modal .flowScroll tr').count()==2
             page.locator('#modal .popup-head button').click()
+            share=page.get_by_label('Chia sẻ biến động giữa các luồng đã chọn')
+            assert not share.is_checked()
+            for name,steps in [('Create',[['Nhập','label=Khách hàng','DH-129'],['Bấm','Tạo đơn',''],
+                                          ['Lấy mã thông báo','css=p','order_code']]),
+                               ('Receive',[['Bằng','label=Khách hàng',''],['Nhập','label=Khách hàng','{{order_code}}'],
+                                           ['Bằng','label=Khách hàng','DH-129']])]:
+                key=app.put('cases',dict(name=name,envId=env['id'],steps=steps))['id']
+                app.api(dict(op='saveSuite',name=name,env=env['id'],ids=[key]))
+            page.reload()
+            page.wait_for_function('!!S')
+            page.evaluate("go('run')")
+            page.get_by_text('Chạy theo luồng',exact=True).click()
+            page.get_by_label('Chọn Create',exact=True).check()
+            assert share.is_disabled()
+            page.get_by_label('Chọn Receive',exact=True).check()
+            assert not share.is_checked()
+            page.locator('#flowTable .primary').click()
+            page.locator('#runWarning').wait_for()
+            assert 'order_code' in page.locator('#runWarning').inner_text()
+            share.check()
+            search=page.get_by_label('Tìm tên luồng')
+            search.fill('Create')
+            assert share.is_disabled() and not share.is_checked()
+            search.fill('')
+            assert share.is_checked()
+            assert 'order_code' in page.locator('#flowTable .variable-guide').inner_text()
+            page.evaluate('config.hidden=true;watch=false')
+            page.locator('#flowTable .primary').click()
+            page.wait_for_function('S.runs.length===6&&!S.job.busy',timeout=30000)
+            assert [(r['flowName'],r['status']) for r in app.rows('runs')[:2]]==[('Receive','Đạt'),('Create','Đạt')]
+            assert app.rows('runs')[0]['received']==['order_code']
+            assert not app.rows('variables')
+            producer=next(c for c in app.rows('cases') if c['name']=='Create')
+            producer['steps'][0][2]='50%'
+            producer['steps'][-1].append('1')
+            app.put('cases',producer)
+            page.locator('#flowTable .primary').click()
+            page.wait_for_function('S.runs.length===8&&!S.job.busy',timeout=30000)
+            assert page.locator('.flowResult').all_text_contents()[-2:]==['FAIL','SKIPPED']
+            assert app.rows('runs')[0]['reason'].endswith('order_code từ luồng trước.')
+            producer['steps']=[['Chờ cố định','','30'],['Bấm','Tạo đơn','']]
+            app.put('cases',producer)
+            page.get_by_label('Chạy Create',exact=True).click()
+            page.wait_for_function("S.job.busy && S.job.step===1",timeout=15000)
+            page.locator('#halt').click()
+            page.wait_for_function('S.runs.length===9&&!S.job.busy',timeout=10000)
+            assert page.locator('.flowResult').all_text_contents()[-2:]==['STOPPED','SKIPPED']
+            assert app.rows('runs')[0]['metrics'][1]['status']=='Chưa chạy'
+            sheet=openpyxl.load_workbook(io.BytesIO(app.excel('runs'))).active
+            assert [sheet['E2'].value,sheet['E3'].value]==['STOPPED','SKIPPED']
             page.set_viewport_size(dict(width=390,height=800))
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             assert not errors,errors

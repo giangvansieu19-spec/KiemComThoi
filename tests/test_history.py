@@ -223,6 +223,22 @@ class HistoryTest(unittest.TestCase):
         self.assertIn('PASS 2/3 · FAIL 1',self.batch(halt=False))
         self.assertEqual(self.browser.new_context.return_value.close.call_count,2)
 
+    def test_case_order_scope_and_edit(self):
+        steps=[['Thấy','Title','']]
+        def create(name,env='demo',project='default'):
+            return app.put('cases',dict(name=name,envId=env,project=project,steps=steps))['id']
+        a,b=create('A'),create('B')
+        other=create('Other',project='other')
+        prod=create('Prod',env='prod')
+        suite=app.api(dict(op='saveSuite',env='demo',name='Flow',ids=[b,a],priority='Cao'))
+        order=dict(op='orderCases',env='demo',ids=[a,b])
+        app.api(order)
+        for bad in ([b],[b,b],[b,other],[b,prod]):
+            with self.assertRaises(ValueError): app.api(dict(order,ids=bad))
+        app.api(dict(op='save',kind='cases',id=a,name='Edited',env='demo',steps=steps))
+        self.assertEqual([app.get('cases',key).get('order') for key in (a,b,other,prod)],[1,2,None,None])
+        self.assertEqual(app.get('suites',suite['id'])['ids'],[b,a])
+
     def test_ordered_suite_execution(self):
         ids=[app.put('cases',dict(name=name,envId='demo',steps=[['Thấy',name,'']]))['id']
              for name in ('Login','Inbox')]
@@ -266,6 +282,42 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaises(ValueError): app.prepare_run(dict(request),app.uid())
         with self.assertRaises(ValueError): app.prepare_run(dict(request,ids=ids[::-1]),'default')
         with self.assertRaises(ValueError): app.prepare_run(dict(request,suiteIds=suites[:1]*2),'default')
+        shared=dict(request,shareVariables=True)
+        app.prepare_run(shared,'default')
+        self.page.url=self.env['url']
+        self.page.get_by_text.return_value.evaluate.return_value='PA-123'
+        self.assertIn('PASS 2/2',app.run_suites(self.browser,shared,(self.env,{},{})))
+        self.page.get_by_text.return_value.fill.assert_called_once_with('PA-123')
+        self.assertEqual(self.browser.new_context.call_count,2)
+        self.assertEqual(app.rows('variables'),[])
+        with self.assertRaisesRegex(ValueError,'cần biến id'):
+            app.prepare_run(dict(request,shareVariables=True,ids=ids[1:],suiteIds=suites[1:]),'default')
+        repeat=app.api(dict(op='saveSuite',name='Repeat',env='demo',ids=ids[:1]))['id']
+        with self.assertRaisesRegex(ValueError,'tránh ghi đè'):
+            app.prepare_run(dict(shared,suiteIds=suites+[repeat],ids=ids+ids[:1]),'default')
+
+    def test_failed_suite_skips_only_dependants(self):
+        ids=[]
+        suites=[]
+        for name,steps in [('A',[['Lưu biến','Code','id'],['Bấm','Fail','']]),
+                           ('B',[['Thấy','role=link|{{id}}',''],['Lưu biến','Next','second']]),
+                           ('C',[['Nhập','Search','{{second}}']]),('D',[['Thấy','Ready','']])]:
+            key=app.put('cases',dict(name=name,envId='demo',steps=steps))['id']
+            ids.append(key)
+            suites.append(app.api(dict(op='saveSuite',name=name,env='demo',ids=[key]))['id'])
+        request=dict(env='demo',suiteIds=suites,ids=ids,shareVariables=True)
+        app.prepare_run(request,'default')
+        self.page.url=self.env['url']
+        self.page.get_by_text.return_value.evaluate.return_value='PA-123'
+        self.page.get_by_text.return_value.click.side_effect=ValueError('failed')
+        summary=app.run_suites(self.browser,request,(self.env,{},{}))
+        self.assertIn('PASS 1/4 · FAIL 1',summary)
+        self.assertIn('B (thiếu id)',summary)
+        self.assertIn('C (thiếu second)',summary)
+        self.assertEqual(app.job['skipped'],2)
+        self.assertEqual([(x['flowName'],x['status']) for x in app.rows('runs')],
+                         [('D','Đạt'),('C','Bỏ qua'),('B','Bỏ qua'),('A','Lỗi')])
+        self.assertEqual(self.browser.new_context.call_count,2)
 
     def test_saved_suite_scope(self):
         case=app.put('cases',dict(name='Login',envId='demo',steps=[]))
@@ -294,6 +346,37 @@ class HistoryTest(unittest.TestCase):
         self.assertNotIn('runs',app.api(dict(op='progress')))
         return app.api(dict(op='runDetail',id=summary['id']))['run']
 
+    def test_stop_during_wait_never_clicks_or_passes(self):
+        for playback in [(0,0),(2,0)]:
+            case=app.put('cases',dict(name='Stop',envId='demo',steps=[
+                ['Chờ cố định','','30'],['Bấm','Submit','']]))
+            event=app.threading.Event()
+            with patch.object(app,'stop',event),patch.object(self.page,'wait_for_timeout',side_effect=lambda _:event.set()):
+                data=dict(ids=[case['id']],flow=dict(name='Stop',stopOnError=True),watch=bool(playback[0]),delay=2,hold=0)
+                summary=app.run_batch(self.browser,data,(self.env,{},{}))
+            self.assertIn('STOPPED · PASS 0/1',summary)
+            run=app.rows('runs')[0]
+            self.assertEqual(run['status'],'Đã dừng')
+            self.assertEqual([m['status'] for m in run['metrics']],['Đã dừng','Chưa chạy'])
+            self.page.get_by_text.return_value.click.assert_not_called()
+            self.capture.assert_not_called()
+
+    def test_excel_requires_unique_key_and_preserves_empty_value(self):
+        from io import BytesIO
+        book=app.openpyxl.Workbook()
+        for pair in [('Key','Value'),('A','old'),('B',None),('A','new'),('C',0)]:
+            book.active.append(pair)
+        file=BytesIO()
+        book.save(file)
+        def read(key):
+            with patch.object(app,'DATA') as folder:
+                folder.__truediv__.return_value=BytesIO(file.getvalue())
+                return app.read_source({'file':'demo.xlsx'},key)
+        with self.assertRaisesRegex(ValueError,'dòng 2 và 4'): read('A')
+        self.assertEqual(read('B'),'')
+        self.assertEqual(read('C'),'0')
+        with self.assertRaisesRegex(ValueError,'Không có khóa'): read('D')
+
     def test_watch(self):
         self.assertEqual(app.playback_options({}),(0,0))
         self.assertEqual(app.playback_options(dict(hidden=True,watch=True)),(0,0))
@@ -302,13 +385,14 @@ class HistoryTest(unittest.TestCase):
         with patch.object(app,'stop') as stop:
             stop.is_set.return_value=False
             app.run_case(self.browser,case,(self.env,{},{}),(2,15))
-            self.assertEqual(self.page.wait_for_timeout.call_count,2)
-            self.page.wait_for_timeout.assert_called_with(2000)
+            self.assertEqual(self.page.wait_for_timeout.call_count,40)
             stop.wait.assert_called_once_with(15)
+            self.page.wait_for_timeout.reset_mock()
             stop.reset_mock()
             self.page.get_by_text.return_value.wait_for.side_effect=RuntimeError('Timeout')
             app.run_case(self.browser,case,(self.env,{},{}),(1,30))
             self.assertEqual(app.rows('runs')[0]['status'],'Lỗi')
+            self.assertEqual(self.page.wait_for_timeout.call_count,10)
             stop.wait.assert_called_once_with(30)
 
     def test_waits(self):
@@ -316,13 +400,16 @@ class HistoryTest(unittest.TestCase):
                ['Chờ hiển thị','Ready','','12'],['Chờ biến mất','Loading',''],
                ['Chờ có thể bấm','Save',''],['Chờ cố định','','2'],['Thấy','Home','']]
         case=dict(name='Wait',id='wait',steps=app.validate(steps))
-        app.run_case(self.browser,case,(self.env,{},{}))
+        with patch.object(app,'stop') as stop:
+            stop.is_set.return_value=False
+            app.run_case(self.browser,case,(self.env,{},{}))
+            stop.wait.assert_not_called()
         metrics=app.rows('runs')[0]['metrics']
         self.assertEqual([m['timeout'] for m in metrics],[60,90,12,30,30,2,30])
         self.assertTrue(all(m['status']=='Đạt' for m in metrics))
         self.page.wait_for_load_state.assert_called_once_with('load')
         self.page.wait_for_url.assert_called_once_with('**/home**',wait_until='commit')
-        self.page.wait_for_timeout.assert_called_once_with(2000)
+        self.assertEqual(self.page.wait_for_timeout.call_count,20)
         self.page.get_by_text.return_value.click.assert_called_once_with(trial=True)
         self.page.get_by_text.return_value.wait_for.assert_any_call(state='hidden')
         app.api(dict(op='timeouts',element='25',load='80',url='75'))
@@ -335,6 +422,39 @@ class HistoryTest(unittest.TestCase):
         app.api(dict(op='upload',kind='cases',env='demo',name='wait.xlsx',content=app.base64.b64encode(data)))
         self.assertEqual(app.rows('cases')[0]['envId'],'demo')
         self.assertEqual(app.rows('cases')[0]['steps'],steps)
+
+    def test_report_selection(self):
+        for key,env,pid in [('first','demo','default'),('other','demo','another'),('live','prod','default')]:
+            app.put('runs',dict(id=key,name=key,envId=env,project=pid,status='Đạt'))
+        request=dict(project='default',env='demo',ids=['first'])
+        import openpyxl
+        from io import BytesIO
+        sheet=openpyxl.load_workbook(BytesIO(app.export_history(request))).active
+        self.assertEqual(sheet.max_row,2)
+        self.assertEqual(sheet['B2'].value,'first')
+        for ids in [[],['first','first'],['other'],['live'],['deleted']]:
+            with self.assertRaises(ValueError): app.export_history(dict(request,ids=ids))
+
+    def test_notes_roundtrip_and_status(self):
+        steps=[['Thấy','Home',''],['Bấm','OK','']]
+        data=dict(op='save',kind='cases',env='demo',name='Notes',steps=steps)
+        key=app.api(data)['id']
+        app.run_case(self.browser,app.get('cases',key),(self.env,{},{}))
+        notes=[dict(at=0,text='Kiểm tra'),dict(at=1,text='=1+1'),
+               dict(at=1,text='Dòng 1\nDòng 2'),dict(at=2,text='Hoàn tất')]
+        app.api(dict(data,id=key,notes=notes))
+        self.assertFalse(app.run_summaries()[0]['changed'])
+        case=app.get('cases',key)
+        self.assertEqual(case['notes'],notes)
+        content=app.base64.b64encode(app.excel('cases',[case]))
+        app.api(dict(op='upload',kind='cases',env='demo',name='notes.xlsx',content=content))
+        restored=app.rows('cases')[0]
+        self.assertNotEqual(restored['id'],key)
+        self.assertEqual(restored['notes'],notes)
+        self.assertEqual(restored['steps'],steps)
+        for note in [dict(at=3,text='test'),dict(at=-1,text='test'),dict(at=0,text=' ')]:
+            with self.assertRaises(ValueError): app.api(dict(data,id=key,notes=[note]))
+        self.assertEqual(len(app.rows('runs')[0]['metrics']),2)
 
     def test_sso(self):
         loc=Mock()

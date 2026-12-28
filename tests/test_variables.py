@@ -45,6 +45,28 @@ class VariableTests(unittest.TestCase):
         app.run_batch(self.browser,data,(self.env,{},{}))
         return app.rows('runs')[0]
 
+    def test_shared_output_omits_secret_inputs(self):
+        self.loc.element_handle.return_value.evaluate.return_value=self.env['url']
+        self.enterContext(patch.object(app,'secret',side_effect=lambda s,read=False:
+                                       '0901234567' if read else 'encrypted'))
+        self.save(name='phone',sensitive=True,value='0901234567')
+        ids=[]
+        suites=[]
+        for name,steps in [('Producer',[['Nhập','css=#phone','{{phone}}'],['Lưu biến','css=#code','ticket']]),
+                           ('Consumer',[['Nhập','css=#q','{{ticket}}']])]:
+            key=self.case(*steps)['id']
+            ids.append(key)
+            suites.append(app.api(dict(op='saveSuite',name=name,env=self.env['id'],ids=[key]))['id'])
+        data=dict(env=self.env['id'],ids=ids,suiteIds=suites,shareVariables=True)
+        app.prepare_run(data,'default')
+        for code,expected in [('PA-42','PASS 2/2'),('Phone 0901234567','Bỏ qua Consumer'),
+                              ('090 123 4567','Bỏ qua Consumer')]:
+            self.loc.evaluate.return_value=code
+            result=app.run_suites(self.browser,data,(self.env,{},{}))
+            self.assertIn(expected,result)
+            self.assertNotIn('0901234567',str(app.rows('runs')))
+        self.assertEqual(len(app.rows('variables')),1)
+
     def test_capture_persist_update_edit_and_reuse(self):
         self.save(env=self.other['id'],value='Other env')
         self.save(project=self.project,value='Other project')
@@ -84,7 +106,8 @@ class VariableTests(unittest.TestCase):
         app.prepare_run(data,'default')
         app.run_batch(self.browser,data,(self.env,{},{}))
         self.loc.fill.assert_not_called()
-        self.assertIn('giá trị cũ',app.rows('runs')[0]['error'])
+        self.assertEqual(app.rows('runs')[0]['status'],'Bỏ qua')
+        self.assertIn('giá trị cũ',app.rows('runs')[0]['reason'])
         self.assertEqual(app.rows('variables')[0]['value'],'PA001')
         self.loc.evaluate.return_value='DH-01 DH-02'
         self.assertEqual(self.run_cases(first)['status'],'Lỗi')
@@ -102,6 +125,40 @@ class VariableTests(unittest.TestCase):
         for step in [['Bấm','OK','','','Dữ liệu kiểm thử'],['Lưu biến','X','id','','unknown']]:
             with self.assertRaises(ValueError): app.validate([step])
         self.assertEqual(len(app.rows('variables')),1)
+
+    def test_failed_temporary_writer_invalidates_stale_value(self):
+        cases=[self.case(['Lưu biến','css=#id','code']),
+               self.case(['Bấm','css=#fail',''],['Lưu biến','css=#id','code']),
+               self.case(['Nhập','css=#q','{{code}}']),
+               self.case(['Lưu biến','css=#id','code']),
+               self.case(['Nhập','css=#q','{{code}}'])]
+        self.loc.evaluate.side_effect=['OLD-1','NEW-2']
+        self.loc.click.side_effect=ValueError('failed')
+        data=dict(env=self.env['id'],ids=[x['id'] for x in cases],flow=dict(name='Test',stopOnError=False))
+        app.prepare_run(data,'default')
+        app.run_batch(self.browser,data,(self.env,{},{}))
+        self.assertEqual([r['status'] for r in app.rows('runs')[::-1]],['Đạt','Lỗi','Bỏ qua','Đạt','Đạt'])
+        self.loc.fill.assert_called_once_with('NEW-2')
+
+    def test_message_code_rejects_incidental_numbers(self):
+        for value in ['Đã tạo thành công 1 phản ánh','Đang xử lý 50%','Ngày 28/12/2026','Mã 00123']:
+            self.assertEqual(app.steps_api.message_code(value),'')
+        self.assertEqual(app.steps_api.message_code('Đã tạo 1 đơn PAKN20261225-000002'),'PAKN20261225-000002')
+        self.assertEqual(app.steps_api.capture_value('Mã đơn 00123','Lấy mã số'),'00123')
+        self.assertEqual(app.steps_api.capture_value('00123','Lấy mã số'),'00123')
+        self.assertEqual(app.steps_api.capture_value('50%','Lấy mã số'),'')
+        with self.assertRaisesRegex(ValueError,'nhiều'): app.steps_api.message_code('DH-12 DH-13')
+
+    def test_protected_dependency_rejected_before_browser_launch(self):
+        self.enterContext(patch.object(app,'secret',return_value='fake'))
+        self.save(name='phone',sensitive=True)
+        cases=[self.case(['Nhập','css=#phone','{{phone}}'],['Lưu biến','css=#id','ticket']),
+               self.case(['Nhập','css=#q','{{ticket}}'],['Lưu biến','css=#id','last','','Dữ liệu kiểm thử'])]
+        ids=[x['id'] for x in cases]
+        suites=[app.api(dict(op='saveSuite',env=self.env['id'],ids=[k],name=k))['id'] for k in ids]
+        data=dict(env=self.env['id'],ids=ids,suiteIds=suites,shareVariables=True)
+        with self.assertRaisesRegex(ValueError,'phiên nhạy cảm'): app.prepare_run(data,'default')
+        self.assertFalse(app.rows('runs'))
 
     def test_static_edit_and_fresh_capture_in_one_flow(self):
         self.save()

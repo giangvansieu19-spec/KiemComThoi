@@ -10,7 +10,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 from qa_evidence import SHOT_FIELDS
-from qa_steps import fixed_refs
+from qa_steps import fixed_refs, validate_notes
 import qa_variables
 
 LIMIT = 256 * 1024 * 1024
@@ -101,6 +101,7 @@ def validate_records(records, check_steps, check_url, check_sso, check_document_
         elif kind in ('cases','runs'):
             check_steps(v['steps'])
             if kind=='cases':
+                validate_notes(v.get('notes',[]),len(v['steps']))
                 attachments=fixed_refs(v)
                 require(not refs.intersection(attachments),'Tệp cố định phải thuộc một kịch bản.')
                 refs.update(attachments)

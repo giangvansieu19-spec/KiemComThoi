@@ -11,7 +11,8 @@ from playwright.sync_api import TimeoutError as BrowserTimeout
 
 CHECKS = {'Thấy', 'Chờ hiển thị', 'Chờ biến mất', 'Chờ chuyển trang', 'Bằng',
           'Chứa', 'Không rỗng', 'Được bật', 'Bị vô hiệu hóa', 'Đã tích chọn', 'Số lượng'}
-CAPTURES = ('Lưu biến', 'Lấy mã thông báo', 'Lấy ID từ URL')
+MESSAGE_ACTIONS = ('Lấy mã thông báo', 'Lấy mã số')
+CAPTURES = ('Lưu biến', *MESSAGE_ACTIONS, 'Lấy ID từ URL')
 SAVE_SCOPE = 'Dữ liệu kiểm thử'
 
 
@@ -24,6 +25,20 @@ READS = {'Bằng', 'Chứa', 'Không rỗng', 'Được bật', 'Bị vô hiệu
 VARIABLE = re.compile(r'{{([a-zA-Z_]\w*)}}')
 VARIABLE_INPUTS = {'Nhập', 'Chọn', 'Bằng', 'Chứa', 'Số lượng', 'Dữ liệu', 'Phím'}
 STATES = {'Được bật': 'Bật', 'Bị vô hiệu hóa': 'Khóa', 'Đã tích chọn': 'Đã tích'}
+
+
+def validate_notes(notes, count):
+    if not isinstance(notes, list) or len(notes) > 200:
+        raise ValueError('Mỗi kịch bản có tối đa 200 ghi chú.')
+    for note in notes:
+        if (not isinstance(note, dict) or set(note) != {'at', 'text'}
+                or type(note['at']) is not int or not 0 <= note['at'] <= count):
+            raise ValueError('Vị trí ghi chú không hợp lệ.')
+        text = note['text']
+        if (not isinstance(text, str) or not text.strip() or len(text) > 1000
+                or re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', text)):
+            raise ValueError('Ghi chú cần có nội dung và tối đa 1.000 ký tự.')
+    return sorted(notes, key=lambda note: note['at'])
 
 
 class Mismatch(ValueError):
@@ -235,10 +250,26 @@ READ_VALUE = """e => {
 }"""
 
 
-def message_code(text):
-    # Accept one complete token containing digits. Never choose between candidates.
-    tokens = re.findall(r'[\w]+(?:[-.][\w]+)*', text)
-    codes = [t for t in tokens if re.search(r'[0-9]', t)]
+def message_code(text, numeric=False):
+    # Ignore quantities, percentages, dates and times. Numeric IDs require opt-in.
+    codes = []
+    for match in re.finditer(r'\w+(?:[-.]\w+)*', text):
+        token = match.group()
+        if not re.search('[0-9]',token):
+            continue
+        before, after = text[:match.start()], text[match.end():]
+        if re.match(r'\s*[%‰₫$€£]|\s*(?:VND|VNĐ|USD|EUR)\b',after,re.I):
+            continue
+        if numeric:
+            if not token.isascii() or not token.isdigit():
+                continue
+            if re.search(r'\d[,:/]$|[$€£₫]\s*$',before) or re.match(r'[,:/]\d',after):
+                continue
+            if text.strip()!=token and not re.search(r'(?:\b(?:mã|id|code|no)\b(?:\s+[^\W\d_]+){0,4}\s*[:=.#-]?|#)\s*$',before,re.I):
+                continue
+        elif not re.search('[A-Za-z]',token):
+            continue
+        codes.append(token)
     if len(codes) > 1:
         raise ValueError('Thông báo có nhiều giá trị chứa số. Hãy chọn riêng phần tử chứa mã.')
     return codes[0] if codes else ''
@@ -247,7 +278,7 @@ def message_code(text):
 def capture_value(raw, action):
     if raw is None:
         raise ValueError('Không đọc giá trị trường mật khẩu.')
-    return message_code(raw) if action == 'Lấy mã thông báo' else raw
+    return message_code(raw,action=='Lấy mã số') if action in MESSAGE_ACTIONS else raw
 
 
 def collect(page, loc, action, query, timeout, stop, env_url):
@@ -275,8 +306,9 @@ def collect(page, loc, action, query, timeout, stop, env_url):
                     raise ValueError('Có nhiều phần tử hiển thị. Hãy chọn đúng một phần tử để lấy dữ liệu.') from None
                 raise
             raw = capture_value(raw, action)
-            if action == 'Lấy mã thông báo':
-                reason = 'Chưa có mã chứa chữ số trong thông báo. Thử chọn riêng phần tử chứa mã.'
+            if action in MESSAGE_ACTIONS:
+                reason = ('Chọn riêng ô chứa số hoặc thông báo có dạng “Mã: 00123”.' if action=='Lấy mã số'
+                          else 'Chưa tìm thấy mã gồm chữ và số. Nếu mã chỉ gồm số, chọn nguồn Mã số.')
             else:
                 reason = 'Phần tử đang trống. Kiểm tra lại dữ liệu hoặc thời gian chờ.'
             if raw.strip():

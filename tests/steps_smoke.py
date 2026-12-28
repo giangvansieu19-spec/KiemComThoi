@@ -86,6 +86,56 @@ def main():
         page.locator('#status').evaluate("e=>e.textContent='DH-42 và DH-43'")
         result=run([['Lấy mã thông báo','css=#status','order_code']],2)
         assert 'nhiều' in result['error'] and 'order_code' not in variables
+        page.locator('#status').evaluate("e=>e.textContent='Mã đơn 00123'")
+        assert preview('Lấy mã số','css=#status')=='00123'
+        assert run([['Lấy mã số','css=#status','numeric']],2)['status']=='Đạt'
+        assert variables['numeric']=='00123'
+        # The URL changes before the previous screen's search button disappears.
+        page.set_content("""<main><button id="go">Next</button>
+          <button onclick="window.wrong=true">Search</button></main>
+          <script>
+          window.wrong=false
+          document.querySelector('#go').onclick=()=>{
+            history.pushState({}, '', '/next')
+            const root=document.querySelector('main')
+            setTimeout(()=>root.setAttribute('aria-busy','true'),100)
+            setTimeout(()=>{
+              root.innerHTML='<button onclick="window.right=true">Search</button>'
+              root.removeAttribute('aria-busy')
+            },550)
+          }
+          </script>""")
+        search=['Bấm','role=button|Search','']
+        result=run([['Bấm','css=#go',''],['Chờ chuyển trang','/next',''],search],2)
+        assert result['status']=='Đạt' and page.evaluate('!window.wrong && window.right'),result['error']
+        assert result['metrics'][0]['navigation']['after'].startswith('/next ·')
+        page.evaluate("""() => {
+          setTimeout(()=>history.pushState({}, '', '/private/PA-42?code=secret#token'),200)
+          setTimeout(()=>history.replaceState({}, '', '/next'),450)
+        }""")
+        traced=run([['Chờ cố định','','1'],['Chờ chuyển trang','/next','']],2)
+        nav=traced['metrics'][0]['navigation']
+        assert nav['before']==nav['after']==nav['changes'][-1]['to'],nav
+        assert len(nav['changes'])==2 and nav['changes'][0]['to']!=nav['after'],nav
+        assert all(text not in str(nav) for text in ('private','PA-42','secret','token'))
+        assert nav['changes'][0]['ms']<nav['changes'][1]['ms']<=traced['metrics'][0]['ms']
+        page.evaluate("""() => {
+          window.right=false
+          const mask=document.createElement('div')
+          mask.className='loading-overlay'
+          mask.style='position:fixed;inset:0;pointer-events:none'
+          document.body.append(mask)
+        }""")
+        blocked=run([search+['1']],2)
+        assert blocked.get('pageBusy') and not page.evaluate('window.right')
+        assert 900<=blocked['metrics'][0]['ms']<1600
+        page.evaluate("""() => {
+          document.querySelector('.loading-overlay').hidden=true
+          window.ticker=setInterval(()=>document.body.appendChild(document.createElement('br')).remove(),50)
+        }""")
+        refreshed=run([search],2)
+        page.evaluate('clearInterval(window.ticker)')
+        assert refreshed['status']=='Đạt' and page.evaluate('window.right')
         browser.close()
     print('Step checks OK')
 

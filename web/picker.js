@@ -92,7 +92,7 @@
   const path=e.composedPath?.()||[e.target]
   if(matches)return path.find(node=>matches.has(node))
   const node=path[0]
-  if(action==='Lưu biến'||action==='Lấy mã thông báo'){
+  if(['Lưu biến','Lấy mã thông báo','Lấy mã số'].includes(action)){
    return node.closest('input,textarea,select')||node.closest('label')?.control||node
   }
   if(['Tích','Bỏ tích','Đã tích chọn','Tải tệp lên'].includes(action)){

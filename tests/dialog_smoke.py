@@ -114,11 +114,16 @@ def test_dialogs():
               ['Tải tệp lên','css=#file','Ảnh'],['Tích','css=#check','']]}]
             edit('sample')
         }""")
-        for width in (375,820,1024,1366):
+        for width in (375,820,980,1024,1366):
             page.set_viewport_size(dict(width=width,height=780))
             assert modal.evaluate('d=>d.scrollWidth<=d.clientWidth+1'),width
             assert page.locator('.step').evaluate_all(
                 'steps=>steps.every(e=>e.scrollWidth<=e.clientWidth+2)'),width
+            assert page.locator('.step-heading').is_visible()==(width>=980)
+            if width>=980:
+                assert page.locator('.step').nth(1).bounding_box()['height']<=48
+                assert page.locator('.step .target-field').nth(1).evaluate(
+                    'e=>e.clientWidth-parseFloat(getComputedStyle(e.querySelector("input")).paddingRight)>100')
         ref=page.locator('#valueSource1')
         assert not page.locator('.capture-extra input').is_visible()
         page.locator('.capture-pick').click()
@@ -287,6 +292,47 @@ def test_dialogs():
         modal.locator('[type=submit]').click()
         modal.wait_for(state='hidden')
         assert saved[-1]['steps'][0][1]=='/orders/*/edit?view=private#tab'
+        page.evaluate("""() => {
+            S.env=[{id:'s',name:'Demo',url:'https://shop.example/'}]
+            edit('',false,{envId:'s',name:'Notes',steps:[['Thấy','Home',''],['Bấm','OK','']]})
+        }""")
+        modal.get_by_text('＋ Ghi chú',exact=True).click()
+        modal.get_by_label('Ghi chú 1',exact=True).fill('Đăng nhập')
+        grip=modal.locator('.editor-note .step-grip')
+        grip.drag_to(modal.locator('.step').first)
+        assert page.evaluate('caseNotes[0].at')==0
+        modal.locator('.note-toggle').click()
+        assert modal.locator('.step:visible').count()==0
+        modal.locator('.note-toggle').click()
+        modal.get_by_label('Tùy chọn bước 2').select_option('note')
+        modal.get_by_label('Ghi chú 2',exact=True).fill('Kiểm tra')
+        modal.get_by_text('Thu gọn tất cả',exact=True).click()
+        assert modal.locator('.step:visible').count()==0
+        modal.get_by_text('Mở rộng tất cả',exact=True).click()
+        assert modal.locator('.step:visible').count()==2
+        modal.locator('.note-toggle').first.click()
+        assert modal.locator('.step:visible').count()==1
+        for width in (375,1366):
+            page.set_viewport_size(dict(width=width,height=780))
+            assert modal.evaluate('d=>d.scrollWidth<=d.clientWidth+1'),width
+        modal.locator('[type=submit]').click()
+        modal.wait_for(state='hidden')
+        assert saved[-1]['notes']==[dict(at=0,text='Đăng nhập'),dict(at=1,text='Kiểm tra')]
+        assert saved[-1]['steps']==[['Thấy','Home',''],['Bấm','OK','']]
+        page.evaluate("""copy=>{
+            S.env=[{id:'s',name:'Demo',url:'https://shop.example/'}]
+            edit('',false,{...copy,envId:'s'})
+        }""",saved[-1])
+        assert modal.get_by_label('Ghi chú 2',exact=True).input_value()=='Kiểm tra'
+        modal.locator('.editor-note .step-grip').last.press('ArrowDown')
+        assert page.evaluate('caseNotes[1].at')==2
+        modal.get_by_label('Ghi chú 1',exact=True).fill('Đã sửa')
+        page.once('dialog',lambda dialog:dialog.accept())
+        modal.get_by_label('Xóa ghi chú 2',exact=True).click()
+        modal.locator('[type=submit]').click()
+        modal.wait_for(state='hidden')
+        assert saved[-1]['notes']==[dict(at=0,text='Đã sửa')]
+        assert saved[-1]['steps']==saved[-2]['steps']
         page.evaluate("edit('',false,{name:'Chưa kiểm tra',steps:[['Bấm','OK','']]})")
         assert page.locator('#checkWarning').is_visible()
         page.locator('#checkWarning button').click()
