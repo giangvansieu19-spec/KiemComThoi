@@ -933,17 +933,87 @@ def excel(kind, records=None):
     return workbook(kind, records)
 
 
+AI_KEY = ROOT/'.secrets'/'openai.dpapi'
+ai_lock = threading.Lock()
+
+
+def ai_status():
+    saved = AI_KEY.is_file()
+    env = bool(os.getenv('OPENAI_API_KEY','').strip())
+    return dict(ai=saved or env,aiSaved=saved,aiEnv=env)
+
+
+def ai_key():
+    if AI_KEY.is_file():
+        try:
+            return secret(AI_KEY.read_text('ascii'),True)
+        except (OSError,ValueError):
+            raise ValueError('Không đọc được khóa trên máy này. Hãy thay khóa trong Cài đặt chung → Trợ lý AI.') from None
+    return os.getenv('OPENAI_API_KEY','').strip()
+
+
+def openai_request(key,payload=None):
+    if not key:
+        raise ValueError('Hãy nhập API Key trong Cài đặt chung → Trợ lý AI.')
+    if not re.fullmatch(r'[!-~]{1,1024}',key):
+        raise ValueError('API Key không hợp lệ. Hãy kiểm tra khoảng trắng và ký tự xuống dòng.')
+    model=os.getenv('QA_MODEL') or 'gpt-4o-mini'
+    headers={'Authorization':'Bearer '+key}
+    try:
+        if payload is None:
+            r=requests.get('https://api.openai.com/v1/models/'+quote(model,safe=''),
+                           headers=headers,timeout=12,allow_redirects=False)
+        else:
+            r=requests.post('https://api.openai.com/v1/chat/completions',headers=headers,
+                            json=dict(payload,model=model),timeout=60,allow_redirects=False)
+    except requests.RequestException:
+        raise ValueError('Không thể kết nối OpenAI. Hãy kiểm tra mạng và thử lại.') from None
+    if r.status_code!=200:
+        errors={401:'API Key không hợp lệ hoặc đã bị thu hồi.',
+                403:'Khóa chưa có quyền thực hiện yêu cầu này. Kiểm tra quyền truy cập OpenAI.',
+                404:'Không truy cập được mô hình AI đã cấu hình.',
+                429:'Đã đạt giới hạn yêu cầu hoặc hạn mức API. Hãy kiểm tra tài khoản OpenAI.'}
+        raise ValueError(errors.get(r.status_code,'OpenAI chưa xử lý được yêu cầu. Hãy thử lại sau.'))
+    try:
+        data=r.json()
+        if payload is None and data.get('id')!=model:
+            raise ValueError()
+        return data
+    except (AttributeError,ValueError):
+        raise ValueError('Không xác minh được phản hồi từ OpenAI.') from None
+
+
+def configure_ai(d):
+    with ai_lock:
+        if d['op']=='forgetAI':
+            AI_KEY.unlink(missing_ok=True)
+        else:
+            key=d.get('key','')
+            if not isinstance(key,str):
+                raise ValueError('API Key không hợp lệ.')
+            key=key.strip()
+            if d['op']=='testAI' and 'key' not in d:
+                key=ai_key()
+            openai_request(key)
+            if d['op']=='saveAI':
+                AI_KEY.parent.mkdir(exist_ok=True)
+                temp=AI_KEY.with_suffix('.tmp')
+                temp.write_text(secret(key),'ascii')
+                temp.replace(AI_KEY)
+        return ai_status()
+
+
 def ai(d):
-    if not os.getenv('OPENAI_API_KEY'): raise ValueError('Chưa cấu hình OPENAI_API_KEY')
+    key=ai_key()
     prompt="""Viết kịch bản QA. Trả duy nhất JSON {"steps":[["Bấm","Lưu","",""]]}.
 Mỗi bước 4 chuỗi: hành động, đối tượng, giá trị, timeout (trống hoặc 1-300 giây). Giữ timeout cũ nếu không yêu cầu đổi. Hành động hợp lệ Mở (đường dẫn), Bấm, Nhập, Chọn (value), Thấy, Bằng, Dữ liệu (khóa Excel), Phím, Chờ biến mất, Chờ có thể bấm, Chờ chuyển trang (đối tượng là URL hoặc mẫu **/home**), Chờ tải trang (không đối tượng), Chờ cố định (không đối tượng, giá trị là số giây 1-300).
 Có thể dùng Chứa, Không rỗng, Được bật, Bị vô hiệu hóa, Đã tích chọn, Số lượng (đếm phần tử hiển thị), Tích, Bỏ tích, Di chuột, Tải tệp lên (giá trị là tên gợi nhớ, không phải đường dẫn), Lưu biến (giá trị là tên biến, dùng {{ten_bien}} trong giá trị bước sau).
 Các bước Lưu biến, Lấy mã thông báo, Lấy ID từ URL có thể có chuỗi thứ 5 "Dữ liệu kiểm thử" để lưu khi kịch bản PASS. Giữ nguyên phạm vi lưu của bước cũ. Mặc định bước mới chỉ dùng trong lượt chạy, không thêm chuỗi thứ 5 nếu người dùng không yêu cầu lưu lâu dài.
 Lấy mã thông báo dùng cho mã gồm chữ và số. Lấy mã số dùng cho mã chỉ có chữ số, hỗ trợ cùng phạm vi lưu.
 Đối tượng là chữ chính xác hoặc role=button|Tên, label=nhãn, hint=placeholder, css=selector. Dùng {{user}}, {{pass}} cho đăng nhập. Chọn nhận tên hiển thị hoặc value. Ưu tiên kiểm tra kết quả nghiệp vụ sau thao tác. Sửa theo mô tả nếu có bước cũ."""
-    r=requests.post('https://api.openai.com/v1/chat/completions',headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY']},json=dict(model=os.getenv('QA_MODEL','gpt-4o-mini'),response_format={'type':'json_object'},messages=[dict(role='system',content=prompt),dict(role='user',content=d['prompt'])]),timeout=60)
-    r.raise_for_status()
-    return validate(json.loads(r.json()['choices'][0]['message']['content'])['steps'])
+    response=openai_request(key,dict(response_format={'type':'json_object'},
+        messages=[dict(role='system',content=prompt),dict(role='user',content=d['prompt'])]))
+    return validate(json.loads(response['choices'][0]['message']['content'])['steps'])
 
 def retention():
     return get('settings','retention') or dict(auto=False,days=90,photos=30)
@@ -1339,7 +1409,7 @@ def api(d):
         state['variables']=qa_variables.state(state['variables'],state['cases'])
         state.update(projects=projects(),archived=[p for p in projects(True) if p.get('archived')],project=pid)
         for a in state['accounts']: a['needsPassword']=not bool(a.pop('secret',None))
-        return dict(**state,timeouts=wait_settings(),policy=retention(),job=progress(),ai=bool(os.getenv('OPENAI_API_KEY')))
+        return dict(**state,timeouts=wait_settings(),policy=retention(),job=progress(),**ai_status())
     if op=='inspectStatus':
         if d['token']!=job.get('token'): raise ValueError('Phiên chọn đã kết thúc')
         return {key:job[key] for key in ('busy','message','result')}
@@ -1356,6 +1426,7 @@ def api(d):
     if op=='stop':
         if not d.get('token') or d['token']==job.get('token'): stop.set()
         return {}
+    if op in ('testAI','saveAI','forgetAI'): return configure_ai(d)
     if op=='ai': return ai(d)
     if op in ('telegramChats','testTelegram'):
         return qa_telegram.configure(DATA,pid,d,[],secret)

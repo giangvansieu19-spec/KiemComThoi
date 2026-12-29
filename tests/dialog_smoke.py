@@ -26,6 +26,10 @@ def test_dialogs():
             return route.fulfill(content_type='text/html; charset=utf-8',body=html)
         if route.request.url=='http://localhost/api':
             data=route.request.post_data_json
+            if data['op'] in ('testAI','saveAI'):
+                assert data['key']=='fake-test'
+                return route.fulfill(json=dict(ai=True,aiSaved=True,aiEnv=False))
+            if data['op']=='ai': return route.fulfill(json=[['Bấm','Lưu đơn','']])
             if data['op']=='state': return route.fulfill(json=state)
             if data['op']=='environmentCatalog':
                 return route.fulfill(json=dict(items=[dict(id='demo',name='Demo',project='default'),
@@ -80,6 +84,14 @@ def test_dialogs():
         assert 'mới hơn bản phát hành' in page.locator('#updatePanel').inner_text()
         assert not page.locator('#updateCurrent').is_visible()
         page.evaluate("S.env=[{id:'demo',name:'Demo'},{id:'prod',name:'Prod'}];go('settings')")
+        page.get_by_role('button',name='Trợ lý AI',exact=True).click()
+        panel=page.locator('#view .ai-settings')
+        panel.locator('input').fill('fake-test')
+        panel.get_by_role('button',name='Kiểm tra kết nối').click()
+        panel.get_by_text('Kết nối thành công.').wait_for()
+        panel.get_by_role('button',name='Lưu cấu hình').click()
+        panel.get_by_text('Thay đổi',exact=True).wait_for()
+        assert not panel.locator('input').count()
         page.get_by_role('button',name='Telegram',exact=True).click()
         page.evaluate("S.projects.push({id:'second',name:'Dự án thứ hai'})")
         page.get_by_text('Thiết lập Telegram',exact=True).click()
@@ -172,6 +184,29 @@ def test_dialogs():
         assert saved[-1]['op']=='upload' and 'url' not in saved[-1]
         assert saved[-1]['filename']=='Tên khác.pdf' and saved[-1]['name']=='Tên tự nhập'
         page.set_viewport_size(dict(width=375,height=600))
+        for ready in (False,True):
+            page.evaluate('ready=>{S.ai=ready;edit()}',ready)
+            ai=modal.locator('.assistant-help')
+            assert ai.locator('.pill').inner_text()==('Đã cấu hình' if ready else 'Chưa cấu hình')
+            ai.locator('summary').first.click()
+            if ready:
+                ai.locator('#promptText').fill('Sửa nút lưu')
+                ai.get_by_role('button',name='Gửi và đề xuất').click()
+                ai.get_by_text('Lưu đơn',exact=True).wait_for()
+            else:
+                assert not ai.locator('#promptText').count()
+                modal.locator('[name=name]').fill('Bản nháp')
+                ai.get_by_text('Đi đến cài đặt AI').click()
+                settings=page.locator('#aiDialog')
+                assert settings.evaluate('d=>d.scrollWidth<=d.clientWidth+1')
+                settings.locator('input').fill('fake-test')
+                settings.get_by_role('button',name='Lưu cấu hình').click()
+                settings.wait_for(state='hidden')
+                assert modal.locator('[name=name]').input_value()=='Bản nháp'
+                assert ai.locator('#promptText').is_visible()
+                modal.locator('[name=name]').fill('')
+            assert modal.evaluate('d=>d.scrollWidth<=d.clientWidth+1')
+            modal.locator('.popup-actions .cancel').click()
         for action in ["documentForm()", "projectForm(false)", "timeoutDialog()", "openImport('cases')",
                        "page='accounts';manage()", "page='env';manage()", "page='bugs';manage()", "edit()"]:
             page.evaluate(action)

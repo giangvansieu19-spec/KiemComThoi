@@ -1,5 +1,10 @@
 # Lịch sử cập nhật QA Studio
 
+## v1.2.1
+
+- Cấu hình API Key dùng chung tại Cài đặt chung → Trợ lý AI. Kiểm tra kết nối trước khi lưu và mã hóa khóa bằng Windows DPAPI.
+- Mở cài đặt AI ngay trong Soạn kịch bản và tiếp tục với bản nháp sau khi lưu.
+
 ## v1.2.0
 
 - Thêm Cài đặt chung → Cập nhật phần mềm. Tự kiểm tra GitHub Releases tối đa một lần mỗi 24 giờ và báo ở chân trang. Người dùng xác nhận trước khi cài.

@@ -27,7 +27,7 @@ Lần đầu chạy, ứng dụng tạo lối tắt **QA Studio** có logo trên
 1. Trên máy cũ, dừng chạy kiểm thử và mở **Cài đặt chung → Xuất bản sao ZIP**. Tìm tệp QA_Backup trong mục Tải xuống. Chuyển tệp qua kênh được phép.
 2. Trên máy mới, mở cùng phiên bản QA Studio, vào **Cài đặt chung**, chọn ZIP và bấm **Kiểm tra dữ liệu**. Kiểm tra ngày, số lượng bản ghi và tệp thiếu. Nếu thiếu tệp, kiểm tra lại máy nguồn trước khi tiếp tục.
 3. Chỉ xác nhận **Khôi phục toàn bộ** nếu muốn thay thế tất cả dự án, kể cả dự án lưu trữ. Ứng dụng tạo ZIP dự phòng trong data/QA_before_restore_*.zip trước khi thay thế. Nếu cần quay lại, chọn ZIP dự phòng và thực hiện các bước trên.
-4. Kiểm tra địa chỉ môi trường, SSO và chính sách tự dọn lịch sử. Vào **Tài khoản → Sửa** để nhập lại mật khẩu. Cấu hình OPENAI_API_KEY riêng trên máy mới nếu dùng AI.
+4. Kiểm tra địa chỉ môi trường, SSO và chính sách tự dọn lịch sử. Vào **Tài khoản → Sửa** để nhập lại mật khẩu. Nếu dùng AI, nhập lại khóa trong Cài đặt chung → Trợ lý AI trên máy mới.
 
 Bản sao gồm các bản ghi SQLite, tài liệu, nguồn Excel và ảnh còn liên kết. Không kèm mật khẩu đã lưu trong Tài khoản, khóa API từ biến môi trường, tệp rời hoặc các bản sao cũ. ZIP không mã hóa. Nội dung kịch bản, ảnh và tài liệu có thể chứa thông tin nhạy cảm. Chỉ dùng ZIP tin cậy, không đưa lên GitHub. Giới hạn 256 MB cho tệp nén và tổng dữ liệu giải nén. Bước kiểm tra có hiệu lực 10 phút. ZIP của chức năng xóa riêng một dự án không dùng được ở đây. Chưa hỗ trợ nhập bổ sung hay đồng bộ tự động.
 
@@ -113,7 +113,7 @@ Chọn Nhập Excel để tải tệp mẫu hoặc nhập dữ liệu. Nếu đ�
 - Trong Nguồn dữ liệu, tải mẫu .xlsx và nhập bản được phép sử dụng. Khi chạy chọn nguồn tương ứng. Bước Dữ liệu với đối tượng DH01 và giá trị Đã thanh toán kiểm tra dòng đầu tiên khớp khóa. Tệp là ảnh chụp dữ liệu tại thời điểm nhập, cần nhập lại khi dữ liệu thay đổi.
 - Tài liệu đặc tả lưu tệp gốc để tải lại. Không tự phân tích Word hay PDF.
 - Ghi thao tác hỗ trợ trường nhập, danh sách chọn và nút phổ biến trên trang chính cùng nguồn. Kiểm tra lại các bước, nhất là khi đổi trang. Với giao diện phức tạp, iframe, cửa sổ mới hoặc kéo thả, có thể cần bổ sung hỗ trợ.
-- AI tùy chọn dùng biến môi trường Windows OPENAI_API_KEY và QA_MODEL (mặc định gpt-4o-mini). Khởi động lại ứng dụng sau khi thiết lập. Trong trình soạn, nhập yêu cầu hoặc mô tả phần giao diện thay đổi. Chỉ gửi dữ liệu được phép chia sẻ với OpenAI. Duyệt đề xuất trước khi thay bước và lưu. Có thể phát sinh phí API.
+- Vào **Cài đặt chung → Trợ lý AI** hoặc chọn **Đi đến cài đặt AI** trong Soạn kịch bản. Dán khóa OpenAI và chọn **Lưu cấu hình**. Ứng dụng kiểm tra quyền đọc thông tin mô hình trước khi lưu. Khóa dùng chung cho mọi dự án, mã hóa bằng Windows DPAPI tại `.secrets/openai.dpapi`. Không chia sẻ thư mục này. Khóa đã lưu có hiệu lực ngay và được ưu tiên hơn biến Windows OPENAI_API_KEY. Xóa kết nối sẽ dùng lại biến Windows nếu có. QA_MODEL vẫn được hỗ trợ (mặc định gpt-4o-mini). Trong trình soạn, nhập yêu cầu hoặc mô tả phần giao diện thay đổi. Chỉ gửi dữ liệu được phép chia sẻ với OpenAI. Duyệt đề xuất trước khi thay bước và lưu. Có thể phát sinh phí API.
 
 ## Đọc kết quả và chạy lại
 

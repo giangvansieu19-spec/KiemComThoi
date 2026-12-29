@@ -8,7 +8,7 @@
 </aside>
 <main><div class="row context"><label>Dự án<select id=projectSelect onchange="switchProject(this.value)"></select></label><label id=envWrap>Môi trường<select id=sharedEnv onchange="setScope(this.value)"></select></label><strong class="pill red" id=prod hidden>PRODUCTION · Dữ liệu thật</strong></div>
 <div class=row><h1 class=grow id=heading></h1><span id=notice></span><button id=halt class=red onclick="send({op:'stop'})" style="display:none">Dừng</button></div><div id=runProgress hidden></div><div id=view></div><div id=toast role=status hidden></div>
-<footer class="app-footer"><span>© 2027 <strong>QA Studio</strong> · Developed by <strong>Giang Văn Siêu</strong></span><span><span id="appVersion"></span> <button hidden id=updateBadge onclick="settingsTab=5;go('settings')"></button></span></footer>
+<footer class="app-footer"><span>© 2027 <strong>QA Studio</strong> · Developed by <strong>Giang Văn Siêu</strong></span><span><span id="appVersion"></span> <button hidden id=updateBadge onclick="settingsTab='updates';go('settings')"></button></span></footer>
 </main>
 <dialog id=modal aria-labelledby="popupTitle"><form id=form></form></dialog>
 <section id=closedStudio hidden role=status>
@@ -17,6 +17,9 @@
 </section>
 <script src="/locator-risk.js"></script>
 <script src="/studio.js"></script>
+<dialog id=aiDialog aria-label="Cài đặt Trợ lý AI" onclose="this.querySelector('.ai-content').replaceChildren()" oncancel="if(this.querySelector('fieldset:disabled'))event.preventDefault()">
+ <div class=ai-content></div><button type=button onclick="if(!this.parentElement.querySelector('fieldset:disabled'))$('aiDialog').close()">Quay lại kịch bản</button>
+</dialog>
 <dialog id=updateCurrent aria-labelledby=updateTitle>
  <h2 id=updateTitle><span aria-hidden=true>✓</span> Phần mềm đã được cập nhật</h2>
  <p>Bạn đang sử dụng phiên bản mới nhất của QA Studio <strong id=currentRelease></strong>.</p>
@@ -227,7 +230,7 @@ function duplicateCase(id){
    edit('',false,{name:c.name+' (bản sao)',envId:d.env,notes:c.notes,steps:cloneSteps(c.steps,d.inputs,d.expected)})
   },{submitLabel:'Xem và sửa bản sao'})
 }
-let caseQuery='',caseFilter='',settingsTab=0
+let caseQuery='',caseFilter='',settingsTab='backup'
 let caseSort='custom'
 const caseSorts=[
  ['custom','Thứ tự tùy chỉnh'],['az','Tên A → Z'],['za','Tên Z → A'],
@@ -968,17 +971,87 @@ async function backupAction(b,restore){
  }catch(e){status.textContent=e.message}
  finally{b.disabled=false}
 }
+function aiSettings(editingKey=false){
+ const entry=editingKey||!S.ai
+ const status=S.ai?'Đã cấu hình':'Chưa cấu hình'
+ const controls=entry?
+  `<label>API Key<div class=ai-input><input type=password autocomplete=off spellcheck=false maxlength=1024 placeholder="Dán API Key của OpenAI" oninput="this.closest('.ai-settings').querySelector('[role=status]').textContent=''">
+  <button type=button onclick="toggleAIKey(this)">Hiện</button></div></label>
+  <small>Khóa được mã hóa bằng Windows DPAPI trên máy này. Khi lưu, ứng dụng sẽ kiểm tra kết nối trước.</small>
+  <div class=row>${btn('Kiểm tra kết nối',"aiAction(this,'testAI')")}${btn('Lưu cấu hình',"aiAction(this,'saveAI')",'primary')}${S.ai?btn('Hủy','changeAIKey(this,false)'):''}</div>`:
+  `<p>${S.aiSaved?'API Key · ••••••••••••':'Đang dùng khóa từ biến môi trường Windows.'}</p>
+  <div class=row>${btn('Kiểm tra kết nối',"aiAction(this,'testAI')")}${btn('Thay đổi','changeAIKey(this,true)')}${S.aiSaved?btn('Xóa kết nối',"aiAction(this,'forgetAI')",'red'):''}</div>`
+ return `<section class="box ai-settings"><h2>Trợ lý AI <span class="pill ${S.ai?'ai-ready':'ai-missing'}">${status}</span></h2>
+ <p>Dùng chung cho tất cả dự án trên máy này.</p>
+ <fieldset>${controls}</fieldset><p role=status></p>
+ <details><summary>Hướng dẫn lấy API Key</summary>
+ <ol><li>Đăng nhập trang <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">API Keys của OpenAI ↗</a> và chọn <b>Create new secret key</b>.</li>
+ <li>Sao chép khóa vừa tạo. Chỉ dán vào ô <b>API Key</b> ở đây rồi bấm <b>Lưu cấu hình</b>.</li>
+ <li>Mở <b>Soạn kịch bản → Trợ lý AI</b> để nhập yêu cầu. Không cần khởi động lại.</li></ol>
+ <small>Kiểm tra kết nối chỉ xác minh quyền đọc thông tin mô hình. Gửi yêu cầu tạo kịch bản có thể phát sinh phí API.</small></details></section>`
+}
+function toggleAIKey(button){
+ const input=button.previousElementSibling
+ input.type=input.type==='password'?'text':'password'
+ button.textContent=input.type==='password'?'Hiện':'Ẩn'
+}
+function changeAIKey(button,editingKey){
+ const panel=button.closest('.ai-settings')
+ panel.outerHTML=aiSettings(editingKey)
+}
+function openAISettings(){
+ const dialog=$('aiDialog')
+ dialog.querySelector('.ai-content').innerHTML=aiSettings()
+ dialog.showModal()
+}
+async function aiAction(button,op){
+ const panel=button.closest('.ai-settings'),input=panel.querySelector('input'),status=panel.querySelector('[role=status]')
+ const fieldset=panel.querySelector('fieldset'),dialog=$('aiDialog')
+ if(fieldset.disabled)return
+ if(op==='forgetAI'&&!confirm('Xóa khóa đã lưu cho tất cả dự án trên máy này?'+(S.aiEnv?' Ứng dụng sẽ dùng lại khóa từ Windows.':'')))return
+ if(input&&!input.value.trim()){status.textContent='Hãy nhập API Key.';input.focus();return}
+ fieldset.disabled=true
+ status.textContent=op==='forgetAI'?'Đang xóa…':'Đang kiểm tra kết nối…'
+ try{
+  const result=await send(input?{op,key:input.value.trim()}:{op})
+  Object.assign(S,result)
+  if(!panel.isConnected)return
+  const message=op==='testAI'?'Kết nối thành công.':op==='saveAI'?'Đã lưu cấu hình AI.':'Đã xóa khóa trên máy.'
+  if(op==='testAI'){status.textContent=message;return}
+  if(dialog.contains(panel)){
+   dialog.close()
+   const help=$('modal').querySelector('.assistant-help')
+   help.innerHTML=assistantContent()
+   help.querySelector('textarea')?.focus()
+   notify(message)
+  }else{
+   panel.outerHTML=aiSettings()
+   document.querySelector('#view .ai-settings [role=status]').textContent=message
+  }
+ }catch(e){status.textContent=e.message}
+ finally{fieldset.disabled=false}
+}
+function assistantContent(){
+ return ` <summary>Trợ lý AI <span class="pill ${S.ai?'ai-ready':'ai-missing'}">${S.ai?'Đã cấu hình':'Chưa cấu hình'}</span></summary>
+ ${S.ai?`<p>Khi bấm gửi, yêu cầu và các bước hiện tại sẽ được gửi đến OpenAI. Hãy xóa thông tin nhạy cảm trước khi gửi.</p>
+ <label>Yêu cầu của bạn<textarea id=promptText placeholder="Ví dụ: Nút Tạo đơn đã đổi thành Lưu đơn. Sửa bước tương ứng."></textarea></label>
+ ${btn('Gửi và đề xuất','suggest(this)')}<div id=proposal></div>`:
+ `<p>Vào <b>Cài đặt chung → Trợ lý AI</b>, nhập API Key rồi bấm <b>Lưu cấu hình</b>. Không dán khóa vào kịch bản.</p>
+ ${btn('Đi đến cài đặt AI','openAISettings()')} <small>Bản nháp của bạn sẽ được giữ nguyên.</small>`}`
+}
 function settingsPage(){
  const t=S.timeouts,p=S.policy
- const tabs=['Sao lưu và khôi phục','Thời gian chờ','Lưu lịch sử','Trợ lý AI','Telegram','Cập nhật phần mềm']
- const panels=[box('<h2>Sao lưu và khôi phục</h2><p>Toàn bộ dự án, tài khoản, cấu hình, lịch sử và tệp liên kết. Không xuất trường mật khẩu tài khoản, giá trị biến nhạy cảm hoặc khóa API. ZIP không mã hóa, có thể chứa dữ liệu nghiệp vụ.</p>'+
+ const tabs={backup:'Sao lưu và khôi phục',timeouts:'Thời gian chờ',history:'Lưu lịch sử',ai:'Trợ lý AI',telegram:'Telegram',updates:'Cập nhật phần mềm'}
+ const panels={
+ backup:()=>box('<h2>Sao lưu và khôi phục</h2><p>Toàn bộ dự án, tài khoản, cấu hình, lịch sử và tệp liên kết. Không xuất trường mật khẩu tài khoản, giá trị biến nhạy cảm hoặc khóa API. ZIP không mã hóa, có thể chứa dữ liệu nghiệp vụ.</p>'+
  btn('Xuất bản sao ZIP','backupAction(this,false)','primary')+
  '<label>Khôi phục từ ZIP toàn bộ · tối đa 256 MB<input id=zipInput type=file accept=".zip"></label>'+
  btn('Kiểm tra dữ liệu','backupAction(this,true)')+' <span role=status id=zipStatus></span>'),
- box('<h2>Thời gian chờ</h2><p>Đối tượng '+t.element+' giây · Tải trang '+t.load+' giây · Chuyển trang '+t.url+' giây</p>'+btn('Đổi thời gian chờ','timeoutDialog()')),
- box('<h2>Lưu lịch sử</h2><p>'+(p.auto?'Tự dọn sau '+p.days+' ngày · Ảnh lỗi '+p.photos+' ngày':'Tự động dọn đang tắt')+'</p>'+btn('Thời gian lưu','policyDialog()')),
- box('<h2>Trợ lý AI</h2><p>'+(S.ai?'Đã cấu hình OPENAI_API_KEY':'Chưa cấu hình OPENAI_API_KEY')+'. Quản lý khóa trong biến môi trường Windows.</p>')]
- return '<div class=row>'+tabs.map((name,i)=>btn(name,'settingsTab='+i+';render()',settingsTab===i?'primary':'')).join('')+'</div>'+(settingsTab===4?telegramPanel():settingsTab===5?studioUpdates.panel():panels[settingsTab])
+ timeouts:()=>box('<h2>Thời gian chờ</h2><p>Đối tượng '+t.element+' giây · Tải trang '+t.load+' giây · Chuyển trang '+t.url+' giây</p>'+btn('Đổi thời gian chờ','timeoutDialog()')),
+ history:()=>box('<h2>Lưu lịch sử</h2><p>'+(p.auto?'Tự dọn sau '+p.days+' ngày · Ảnh lỗi '+p.photos+' ngày':'Tự động dọn đang tắt')+'</p>'+btn('Thời gian lưu','policyDialog()')),
+ ai:()=>aiSettings(),telegram:()=>telegramPanel(),updates:()=>studioUpdates.panel()
+ }
+ return '<div class=row>'+Object.entries(tabs).map(([key,name])=>btn(name,`settingsTab='${key}';render()`,settingsTab===key?'primary':'')).join('')+'</div>'+panels[settingsTab]()
 }
 let dataTab='variables',variableSearch=''
 function testDataPage(){
@@ -1489,10 +1562,9 @@ function edit(id='',record=false,copy=null){
  popup('Soạn kịch bản',`<div class=editor-config><label>Tên kịch bản<input required name=name value="${esc(x.name)}"></label>
  <label>Môi trường của kịch bản<select required name=env id=inspectEnv onchange="editorEnvironment(this.value);draw()"><option value="">Chọn môi trường</option>${opts(S.env,caseEnv)}</select></label></div>
  <div class=editor-help>
- <details><summary>Trợ lý AI</summary><p>${S.ai?'Nội dung bên dưới và các bước hiện tại sẽ gửi đến OpenAI. Xóa thông tin nhạy cảm trước khi gửi.':'Cần thiết lập OPENAI_API_KEY trước khi mở ứng dụng.'}</p><textarea id=promptText placeholder="Ví dụ: Nút Tạo đơn đã đổi thành Lưu đơn. Sửa bước tương ứng."></textarea>${btn('Gửi và đề xuất','suggest(this)')}<div id=proposal></div></details>
-
-
-
+ <details class=assistant-help>
+${assistantContent()}
+ </details>
  <details><summary>Hướng dẫn các bước</summary>
  <p>Đối tượng động · Bôi đen phần cần thay rồi bấm {x}. Ví dụ <code>role=link|{{ma_don}}</code>, <code>css=[data-id="{{ma_don}}"]</code> hoặc <code>//a[text()='{{ma_don}}']</code>. Biến từ bước Thu thập dữ liệu chỉ có khi chạy đến bước đó. Không dùng tài khoản hoặc biến nhạy cảm.</p>
  <p>Trang môi trường tự mở. Bấm và Nhập tự chờ đối tượng. Dùng {{user}} và {{pass}} cho tài khoản. Nhấn F2 để thao tác trên trang, nhấn lại để chọn.</p>

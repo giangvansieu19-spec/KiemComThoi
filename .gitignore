@@ -7,3 +7,4 @@ QA_Backup_*.zip
 /QA Studio.lnk
 /.updates/
 /.signing/
+/.secrets/

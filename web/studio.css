@@ -464,3 +464,21 @@ button:disabled{cursor:not-allowed}
 .update-ok{color:#056856}
 .update-warning{color:#965000}
 #updateProgress{max-width:min(460px,90vw)}
+
+.assistant-help{min-width:0;overflow-wrap:anywhere}
+.assistant-help .pill{margin-left:5px;font-size:12px;padding:3px 8px}
+.ai-ready{color:#056856;background:#daf8ef}
+.ai-missing{color:#884600;background:#fff0cf}
+.assistant-help ol{padding-left:20px;margin:8px 0}
+.assistant-help li+li{margin-top:6px}
+
+.ai-settings{max-width:660px;overflow-wrap:anywhere}
+.ai-settings fieldset{border:0;padding:0;margin:0;min-width:0}
+.ai-settings .row{margin-top:14px}
+.ai-settings [role=status]:empty{display:none}
+.ai-input{display:flex;gap:8px;margin:4px 0}
+.ai-input input{min-width:0;flex:1}
+.ai-input button{margin:0}
+.ai-settings ol{padding-left:20px}
+#aiDialog{width:min(600px,94vw);padding:20px}
+#aiDialog .ai-settings{padding:0;border:0;box-shadow:none}
