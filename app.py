@@ -6,7 +6,7 @@ from urllib.parse import urljoin, urlsplit, parse_qs, quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 import openpyxl, requests
-from core import backup as qa_backup, projects as qa_projects, steps as steps_api
+from core import __version__, backup as qa_backup, projects as qa_projects, steps as steps_api
 from core import telegram as qa_telegram, variables as qa_variables, wait as qa_wait
 from core.backup import PROJECT_KINDS, DOCUMENT_FILE
 from core.evidence import PreviousControl, capture, shot_files
@@ -1309,6 +1309,7 @@ def api(d):
     if op=='state':
         state={x:rows(x) for x in 'env accounts cases docs sources bugs suites variables'.split()}
         state['runs']=run_summaries()
+        state['version']=__version__
         state['telegram']=qa_telegram.public(DATA,pid)
         for env in state['env']: env['production']=production(env)
         for kind in PROJECT_KINDS:

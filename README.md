@@ -1,5 +1,9 @@
 # QA Studio trên Windows
 
+Xem [lịch sử cập nhật](CHANGELOG.md) và lưu ý trước khi nâng cấp.
+
+Khi phát hành, cập nhật `__version__` trong `core/__init__.py`, ghi thay đổi vào `CHANGELOG.md` và tạo Git tag có tiền tố `v` cho cùng phiên bản. Footer đọc phiên bản từ máy chủ. Các lần push thông thường giữ nguyên số phiên bản.
+
 **Trước khi cập nhật từ bản từng lưu database trên Git**, hãy sao lưu trong Cài đặt chung và giữ một bản sao thư mục `data` ngoài thư mục dự án khi ứng dụng đã dừng. Git có thể xóa tệp được theo dõi trước đó khi nhận thay đổi. Bản mới lưu `data/qa.db` cục bộ và bỏ qua thư mục `data` khi thêm mã nguồn vào Git.
 
 Khi mở lại shortcut, ứng dụng kiểm tra tab đang hoạt động. Nếu trình duyệt vừa gặp sự cố, có thể cần đợi tối đa 75 giây hoặc mở địa chỉ localhost trực tiếp. Khi thoát, các tab cùng trình duyệt được thông báo. Hãy lưu thay đổi ở mọi tab trước khi thoát. Nếu còn báo cáo Telegram trong hàng đợi, hãy đợi gửi xong rồi bấm Thoát lại.

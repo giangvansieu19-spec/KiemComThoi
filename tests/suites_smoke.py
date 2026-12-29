@@ -30,6 +30,7 @@ def main():
         try:
             page.goto(app.URL)
             page.wait_for_function('!!S')
+            assert page.locator('.app-footer #appVersion').inner_text()=='v'+app.__version__
             page.evaluate('document.fonts.ready')
             assert page.evaluate("""() => [...document.fonts].some(f=>f.family==='Inter' && f.status==='loaded')
                 && document.querySelector('.brand img').naturalWidth>0

@@ -8,7 +8,7 @@
 </aside>
 <main><div class="row context"><label>Dự án<select id=projectSelect onchange="switchProject(this.value)"></select></label><label id=envWrap>Môi trường<select id=sharedEnv onchange="setScope(this.value)"></select></label><strong class="pill red" id=prod hidden>PRODUCTION · Dữ liệu thật</strong></div>
 <div class=row><h1 class=grow id=heading></h1><span id=notice></span><button id=halt class=red onclick="send({op:'stop'})" style="display:none">Dừng</button></div><div id=runProgress hidden></div><div id=view></div><div id=toast role=status hidden></div>
-<footer class="app-footer"><span>© 2027 <strong>QA Studio</strong> · Developed by <strong>Giang Văn Siêu</strong></span><span>v1.0.0</span></footer>
+<footer class="app-footer"><span>© 2027 <strong>QA Studio</strong> · Developed by <strong>Giang Văn Siêu</strong></span><span id="appVersion"></span></footer>
 </main>
 <dialog id=modal aria-labelledby="popupTitle"><form id=form></form></dialog>
 <section id=closedStudio hidden role=status>
@@ -1052,6 +1052,7 @@ function importVariables(){
  bindFileDrop('varExcel')
 }
 function render(){
+ $('appVersion').textContent=S.version?'v'+S.version:''
  $('menu').innerHTML=Object.keys(pages).filter(k=>k!=='record').map(k=>({home:'<small>DỰ ÁN</small>',cases:'<small>KIỂM THỬ</small>',settings:'<small>HỆ THỐNG</small>',bugs:'<small>KẾT QUẢ</small>',env:'<small>THIẾT LẬP</small>'}[k]||'')+btn(pages[k],`go('${k}')`,(page===k||page==='record'&&k==='cases')?'on':'')).join('')
   +btn('<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg> Thoát ứng dụng','exitStudio()','exit-studio')
  $('projectSelect').innerHTML=opts(S.projects,currentProject)
