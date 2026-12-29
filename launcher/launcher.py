@@ -35,6 +35,10 @@ class BrowserTabs:
                 return True
             return False
 
+    def other_tabs(self, current):
+        with self.lock:
+            return any(k!=current and time.monotonic()-t<75 for k,t in self.seen.items())
+
     def reserve(self):
         with self.lock:
             now = time.monotonic()

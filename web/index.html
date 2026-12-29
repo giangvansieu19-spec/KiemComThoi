@@ -8,7 +8,7 @@
 </aside>
 <main><div class="row context"><label>Dự án<select id=projectSelect onchange="switchProject(this.value)"></select></label><label id=envWrap>Môi trường<select id=sharedEnv onchange="setScope(this.value)"></select></label><strong class="pill red" id=prod hidden>PRODUCTION · Dữ liệu thật</strong></div>
 <div class=row><h1 class=grow id=heading></h1><span id=notice></span><button id=halt class=red onclick="send({op:'stop'})" style="display:none">Dừng</button></div><div id=runProgress hidden></div><div id=view></div><div id=toast role=status hidden></div>
-<footer class="app-footer"><span>© 2027 <strong>QA Studio</strong> · Developed by <strong>Giang Văn Siêu</strong></span><span id="appVersion"></span></footer>
+<footer class="app-footer"><span>© 2027 <strong>QA Studio</strong> · Developed by <strong>Giang Văn Siêu</strong></span><span><span id="appVersion"></span> <button hidden id=updateBadge onclick="settingsTab=5;go('settings')"></button></span></footer>
 </main>
 <dialog id=modal aria-labelledby="popupTitle"><form id=form></form></dialog>
 <section id=closedStudio hidden role=status>
@@ -17,7 +17,14 @@
 </section>
 <script src="/locator-risk.js"></script>
 <script src="/studio.js"></script>
+<dialog id=updateCurrent aria-labelledby=updateTitle>
+ <h2 id=updateTitle><span aria-hidden=true>✓</span> Phần mềm đã được cập nhật</h2>
+ <p>Bạn đang sử dụng phiên bản mới nhất của QA Studio <strong id=currentRelease></strong>.</p>
+ <form method=dialog><button class=primary autofocus>Đã hiểu</button></form>
+</dialog>
+<dialog id=updateProgress aria-label="Cập nhật QA Studio"><h2>Cập nhật QA Studio</h2><p role=status></p></dialog>
 <script src="/telegram.js"></script>
+<script src="/updates.js"></script>
 <script>
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const pages={home:'Tổng quan',projects:'Quản lý dự án',cases:'Kịch bản kiểm thử',record:'Ghi thao tác',run:'Thực thi',bugs:'Quản lý lỗi',runs:'Lịch sử & báo cáo',env:'Môi trường',accounts:'Tài khoản',docs:'Tài liệu đặc tả',sources:'Dữ liệu kiểm thử',settings:'Cài đặt chung'}
@@ -45,7 +52,7 @@ async function switchProject(id){
  finally{switching=false;$('projectSelect').disabled=false}
  currentProject=S.project
  localStorage.setItem('qa-project',currentProject)
- resetCaseFilters();variableSearch='';selected.clear();scope='';config={env:S.env.find(x=>!x.production)?.id||''};filterLog={};logPage=1;activeRun=null
+ resetCaseFilters();variableSearch='';selected.clear();config={};restoreScope();filterLog={};logPage=1;activeRun=null
  $('notice').textContent=S.job.message
  if(S.job.busy){clearTimeout(timer);timer=setTimeout(progress,700)}
  render()
@@ -71,8 +78,9 @@ async function deleteProject(){
  if(project!==currentProject||switching||$('modal').open)return
  popup('Xóa vĩnh viễn dự án',`<p>Dự án <b>${esc(name)}</b> và dữ liệu sau sẽ bị xóa, kể cả phiếu lỗi đang mở.</p>
  <div class=run-error>${c.cases} kịch bản · ${c.suites} luồng · ${c.runs} kết quả · ${c.bugs} phiếu lỗi · ${c.docs} tài liệu · ${c.variables||0} biến · ${c.photos} ảnh liên kết</div>
+ <p>${c.env} môi trường · ${c.accounts} tài khoản · ${c.sources} nguồn Excel. Bản sao không chứa mật khẩu.</p>
  ${c.missing?'<p>Thiếu '+c.missing+' tệp trên ổ đĩa. Bản sao lưu sẽ không có các tệp này.</p>':''}
- <label><input type=checkbox checked name=backup> Sao lưu JSON, tài liệu và ảnh vào tệp ZIP trong thư mục data trước khi xóa</label>
+ <label><input type=checkbox checked name=backup> Sao lưu JSON, tài liệu, nguồn Excel, tệp đính kèm và ảnh vào tệp ZIP trong thư mục data trước khi xóa</label>
  <p>Tệp ZIP không mã hóa. Ứng dụng chưa hỗ trợ nhập lại ZIP. Nếu muốn khôi phục bằng một nút bấm, hãy dùng Lưu trữ.</p>
  <label>Nhập chính xác <b>${esc(name)}</b> để xác nhận<input name=confirm required autocomplete=off></label>`,async d=>{
   if(currentProject!==project)throw Error('Dự án đã thay đổi.')
@@ -90,11 +98,22 @@ function projectForm(rename){
   await switchProject(project.id)
  })
 }
-function moveCase(id){
+async function moveCase(id){
+ const project=currentProject
+ const {items}=await send({op:'environmentCatalog'})
+ if(project!==currentProject)return
  const destinations=S.projects.filter(p=>p.id!==currentProject)
- popup('Chuyển kịch bản',`<b>${esc(find('cases',id).name)}</b><label>Dự án đích<select required name=destination>${opts(destinations)}</select></label><p>Lịch sử chạy và phiếu lỗi liên kết sẽ chuyển cùng kịch bản. Thống kê của cả hai dự án sẽ cập nhật.</p>`,async d=>{
+ popup('Chuyển kịch bản',`<b>${esc(find('cases',id).name)}</b><label>Dự án đích<select required name=destination>${opts(destinations)}</select></label>
+ <label>Môi trường đích<select required name=env></select></label>
+ <p>Lịch sử và phiếu lỗi chuyển cùng kịch bản. Kết quả cũ giữ tên môi trường cũ và nằm trong mục Chưa gán. Tài khoản và dữ liệu kiểm thử ở lại dự án gốc.</p>`,async d=>{
   await send({op:'moveCase',id,...d});selected.delete(id)
  })
+ const fields=$('form').elements
+ fields.destination.onchange=()=>{
+  const choices=items.filter(e=>e.project===fields.destination.value)
+  fields.env.innerHTML='<option value="">'+(choices.length?'Chọn môi trường':'Dự án chưa có môi trường')+'</option>'+opts(choices.map(e=>({...e,name:e.name+(e.production?' · PRODUCTION':'')})))
+ }
+ fields.destination.onchange()
 }
 async function send(d){
  let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:currentProject,...d})})
@@ -113,7 +132,7 @@ async function refresh(){
   currentProject=S.project;localStorage.setItem('qa-project',currentProject)
   selected.clear();config={};filterLog={};activeRun=null
  }
- if(config.env===undefined||config.env&&!find('env',config.env).id)changeEnv(S.env.find(x=>!x.production)?.id||'')
+ if(config.env===undefined||config.env&&!find('env',config.env).id)restoreScope()
  if(scope&&scope!=='unassigned'&&!find('env',scope).id)scope=''
  if(find('sources',config.source).envId!==config.env)config.source=''
  if(find('accounts',config.account).env!==config.env)config.account=''
@@ -143,7 +162,7 @@ function go(k){
   else if(!scope&&find('env',config.env).production)changeEnv('')
  }
  if(['run','record'].includes(page))scope=config.env||''
- if(k==='accounts'&&scope==='unassigned')scope=''
+ if(['accounts','env'].includes(k)&&scope==='unassigned')scope=''
  page=k;render()
 }
 function timeoutDialog(){
@@ -161,6 +180,11 @@ function playbackPanel(){
  <label>Giữ Chrome sau mỗi kịch bản<select onchange="hold=Number(this.value);localStorage.setItem('qa-hold',hold)">${options([0,5,10,15,30,60,120,300],hold)}</select></label></fieldset>`:''}`
 }
 let scope=''
+function restoreScope(){
+ const saved=localStorage.getItem('qa-env-'+currentProject)
+ scope=find('env',saved).id||''
+ changeEnv(scope||S.env.find(x=>!x.production)?.id||'')
+}
 function filtered(items,key=scope){
  return key?items.filter(x=>(x.envId||'unassigned')===key):items
 }
@@ -219,14 +243,15 @@ function notify(text){
 function setScope(value){
  if(page==='run'&&flowDraft?.dirty&&value!==config.env&&!confirm('Đổi môi trường sẽ bỏ thay đổi chưa lưu trong luồng. Tiếp tục?'))return updateHeader()
  scope=value
+ localStorage.setItem('qa-env-'+currentProject,value)
  changeEnv(value==='unassigned'?'':value)
  filterLog={};render()
 }
 function updateHeader(){
  const run=['run','record'].includes(page)
- const list=run?[{id:'',name:'Chọn môi trường'},...S.env]:[{id:'',name:'Tất cả môi trường'},...S.env,...(page==='accounts'?[]:[{id:'unassigned',name:'Chưa gán'}])]
+ const list=run?[{id:'',name:'Chọn môi trường'},...S.env]:[{id:'',name:'Tất cả môi trường'},...S.env,...(['accounts','env'].includes(page)?[]:[{id:'unassigned',name:'Chưa gán'}])]
  const id=run?config.env:scope
- $('envWrap').hidden=!['home','cases','run','runs','record','sources','accounts'].includes(page)
+ $('envWrap').hidden=!['home','env','cases','run','runs','record','sources','accounts'].includes(page)
  $('sharedEnv').innerHTML=opts(list,id)
  $('sharedEnv').disabled=S.job.busy
  $('prod').hidden=$('envWrap').hidden||!find('env',id).production
@@ -945,7 +970,7 @@ async function backupAction(b,restore){
 }
 function settingsPage(){
  const t=S.timeouts,p=S.policy
- const tabs=['Sao lưu và khôi phục','Thời gian chờ','Lưu lịch sử','Trợ lý AI','Telegram']
+ const tabs=['Sao lưu và khôi phục','Thời gian chờ','Lưu lịch sử','Trợ lý AI','Telegram','Cập nhật phần mềm']
  const panels=[box('<h2>Sao lưu và khôi phục</h2><p>Toàn bộ dự án, tài khoản, cấu hình, lịch sử và tệp liên kết. Không xuất trường mật khẩu tài khoản, giá trị biến nhạy cảm hoặc khóa API. ZIP không mã hóa, có thể chứa dữ liệu nghiệp vụ.</p>'+
  btn('Xuất bản sao ZIP','backupAction(this,false)','primary')+
  '<label>Khôi phục từ ZIP toàn bộ · tối đa 256 MB<input id=zipInput type=file accept=".zip"></label>'+
@@ -953,7 +978,7 @@ function settingsPage(){
  box('<h2>Thời gian chờ</h2><p>Đối tượng '+t.element+' giây · Tải trang '+t.load+' giây · Chuyển trang '+t.url+' giây</p>'+btn('Đổi thời gian chờ','timeoutDialog()')),
  box('<h2>Lưu lịch sử</h2><p>'+(p.auto?'Tự dọn sau '+p.days+' ngày · Ảnh lỗi '+p.photos+' ngày':'Tự động dọn đang tắt')+'</p>'+btn('Thời gian lưu','policyDialog()')),
  box('<h2>Trợ lý AI</h2><p>'+(S.ai?'Đã cấu hình OPENAI_API_KEY':'Chưa cấu hình OPENAI_API_KEY')+'. Quản lý khóa trong biến môi trường Windows.</p>')]
- return '<div class=row>'+tabs.map((name,i)=>btn(name,'settingsTab='+i+';render()',settingsTab===i?'primary':'')).join('')+'</div>'+(settingsTab===4?telegramPanel():panels[settingsTab])
+ return '<div class=row>'+tabs.map((name,i)=>btn(name,'settingsTab='+i+';render()',settingsTab===i?'primary':'')).join('')+'</div>'+(settingsTab===4?telegramPanel():settingsTab===5?studioUpdates.panel():panels[settingsTab])
 }
 let dataTab='variables',variableSearch=''
 function testDataPage(){
@@ -962,7 +987,7 @@ function testDataPage(){
  if(dataTab==='sources'){
   return tabs+box('<div class=row><span class=grow>Dùng cho bước Nâng cao → Đối chiếu Excel.</span>'+btn('Nhập nguồn Excel',"openImport('sources')")+'</div>'+
    table(['Tên','Thông tin','Thao tác'],filtered(S.sources).map(x=>[
-    esc(x.name)+'<br><small>'+esc(find('env',x.envId).name||'Chưa gán')+'</small>',link('Tải xuống',x.file),
+    esc(x.name)+'<br><small>'+esc(find('env',x.envId).name||'Chưa gán')+'</small>',link('Tải xuống','source?project='+currentProject+'&id='+x.id),
     btn('Gán môi trường',`assignSource('${x.id}')`)+btn('Xóa',`removeItem('${x.id}')`,'red')
    ])))
  }
@@ -1051,6 +1076,31 @@ function importVariables(){
  },{subtitle:env.name||'',submitLabel:'Nhập biến'})
  bindFileDrop('varExcel')
 }
+function environmentPage(){
+ const items=S.env.filter(e=>!scope||e.id===scope)
+ const pending=S.pendingEnvironments||[]
+ const add=btn('＋ Thêm môi trường','manage()','primary')
+ const list=box(table(['Môi trường','Địa chỉ bắt đầu','Thao tác'],items.map(e=>[
+  esc(e.name)+(e.production?' <span class="pill red">PRODUCTION</span>':''),esc(e.url),
+  btn('Sửa',`manage('${e.id}')`)+btn('Xóa',`removeItem('${e.id}')`,'red')
+ ])))
+ const unassigned=pending.length?box(`<details ${S.env.length?'':'open'}><summary>Chưa gán dự án (${pending.length})</summary>
+ <p>Chọn dự án ở đầu trang rồi gán dữ liệu cũ vào dự án đó. Chỉ dữ liệu đã gán mới dùng được khi chạy.</p>
+ ${table(['Loại','Tên','Thao tác'],pending.map((e,i)=>[({env:'Môi trường',accounts:'Tài khoản',sources:'Nguồn Excel'})[e.kind],esc(e.name),btn('Gán dự án',`assignEnvironment(${i})`)]))}</details>`):''
+ return add+(S.env.length?list:box('<p>Dự án này chưa có môi trường.</p>'))+unassigned
+}
+function assignEnvironment(i){
+ const item=S.pendingEnvironments[i]
+ const choices=S.env.filter(e=>!item.ref||item.ref===e.id||item.ref===e.legacyEnv)
+ const field=item.kind==='env'?'<p>'+esc(item.url)+'</p><small>Tài khoản và nguồn Excel gắn với môi trường này sẽ được gán cùng.</small>':
+  '<label>Môi trường<select required name=env><option value="">Chọn môi trường</option>'+opts(choices)+'</select></label>'
+ popup('Gán dự án',`Gán <b>${esc(item.name)}</b> cho <b>${esc(find('projects',currentProject).name)}</b>?${field}`,async d=>{
+  await send({op:'assignEnvironment',kind:item.kind,id:item.id,env:d.env})
+  scope=item.kind==='env'?item.id:d.env
+  changeEnv(scope)
+  localStorage.setItem('qa-env-'+currentProject,scope)
+ },{submitLabel:'Gán dự án'})
+}
 function render(){
  $('appVersion').textContent=S.version?'v'+S.version:''
  $('menu').innerHTML=Object.keys(pages).filter(k=>k!=='record').map(k=>({home:'<small>DỰ ÁN</small>',cases:'<small>KIỂM THỬ</small>',settings:'<small>HỆ THỐNG</small>',bugs:'<small>KẾT QUẢ</small>',env:'<small>THIẾT LẬP</small>'}[k]||'')+btn(pages[k],`go('${k}')`,(page===k||page==='record'&&k==='cases')?'on':'')).join('')
@@ -1069,13 +1119,19 @@ function render(){
  else if(k==='settings')s=settingsPage()
  else if(k==='docs')s=documentsPage()
  else if(k==='sources')s=testDataPage()
+ else if(k==='env')s=environmentPage()
  else{
   const items=k==='accounts'&&scope?S[k].filter(a=>a.env===scope):S[k]
   s+=btn('＋ Thêm mới','manage()','primary')
   s+=box(table(['Tên','Thông tin','Thao tác'],items.map(x=>{
-   const info=k==='accounts'?[find('env',x.env).name,x.user,x.role,x.rights,x.needsPassword?'Cần nhập lại mật khẩu':''].filter(Boolean).join(' · '):k==='env'?x.url:x.status
+   const info=k==='accounts'?[find('env',x.env).name,x.user,x.role,x.rights,x.needsPassword?'Cần nhập lại mật khẩu':''].filter(Boolean).join(' · '):x.status
    return [esc(x.name),esc(info),btn('Sửa',`manage('${x.id}')`)+btn('Xóa',`removeItem('${x.id}')`,'red')]
   })))
+ }
+ if(!S.env.length&&['home','cases','accounts','sources','run','record'].includes(k)){
+  const setup=box('<p>Dự án này chưa có môi trường. Thêm môi trường để bắt đầu kiểm thử.</p><div class=row>'+btn('＋ Thêm môi trường',"go('env');manage()",'primary')+
+    (S.pendingEnvironments?.length?btn('Xem dữ liệu chưa gán',"go('env')"):'')+'</div>')
+  s=setup+(['run','record','accounts'].includes(k)?'':s)
  }
  $('view').innerHTML=s
  if(editorTab)showEditorTab()
@@ -1097,6 +1153,7 @@ async function start(op,ids,confirmed=false,flow=null){
  if(op==='record'&&S.job.steps.length&&!confirm('Thay bản ghi trước?'))return
  const env=find('env',config.env)
  if(op==='run'&&ids.some(id=>find('cases',id).envId!==config.env))return alert('Chọn lại kịch bản đúng môi trường.')
+ if(op==='record'&&env.production&&!confirm('PRODUCTION · '+env.name+'\n'+env.url+'\nGhi thao tác trên môi trường thật?'))return
  if(op==='run'&&env.production&&!confirmed&&!confirm('PRODUCTION · '+env.name+'\n'+env.url+'\nChạy '+ids.length+' kịch bản có thể thay đổi dữ liệu thật. Tiếp tục?'))return
  const request={...config,...(flow?.suiteIds?flow:flow?{flow}:{}),confirmedProd:env.production?[env.id,env.url]:null,op,ids,watch,delay,hold,hidden:op==='run'&&!watch&&config.hidden}
  const keys=op==='run'?[...new Set(ids.flatMap(id=>{
@@ -1216,8 +1273,10 @@ function manage(id='',run=''){
    if(!confirm('Cho phép tự điền tên đăng nhập và mật khẩu của các tài khoản môi trường này tại '+url.origin+'? Chỉ tiếp tục khi đã xác minh địa chỉ.'))throw Error('Chưa lưu thay đổi SSO.')
    d.confirmSSO=url.origin
   }
-  return send({...d,kind:k,op:'save',id,run:r.id||''})
- })
+  return send({...d,kind:k,op:'save',id,run:r.id||''}).then(result=>{
+   if(k==='env'&&!id){scope=result.id;changeEnv(scope);localStorage.setItem('qa-env-'+currentProject,scope)}
+  })
+ },{subtitle:k==='env'?'Dự án · '+find('projects',currentProject).name:''})
 }
 function explainRun(r){
  const raw=r.error||'',match=raw.match(/^Bước\s+(\d+)\s*·\s*/u)
@@ -1317,9 +1376,10 @@ function failurePhoto(run,expanded=true){
  const text={target:'Vị trí lỗi',parent:'Vùng chứa · Không tìm thấy phần tử',dropdown:'Danh sách · Không tìm thấy mục',table:'Bảng liên quan',previous:'Vị trí vừa bấm ở bước trước',control:'Nút đã thấy ở bước trước',note:'Có chú thích · Không có vị trí cụ thể',none:'Ảnh gốc chưa đánh dấu'}
  const tone=['parent','dropdown','table','previous','control'].includes(run.markKind)?'related':run.markKind==='target'?'target':'note'
  const label=marked?'Ảnh đánh dấu':'Ảnh lỗi'
- const photo=encodeURIComponent(run.shot)
+ const photoURL=name=>encodeURIComponent(name)+'?project='+encodeURIComponent(currentProject)
+ const photo=photoURL(run.shot)
  const toggle=marked?`<button type=button aria-pressed=true data-photo="${photo}" onclick="switchPhoto(this)">Đánh dấu</button>
-  <button type=button aria-pressed=false data-photo="${encodeURIComponent(run.originalShot)}" onclick="switchPhoto(this)">Ảnh gốc</button>`:''
+  <button type=button aria-pressed=false data-photo="${photoURL(run.originalShot)}" onclick="switchPhoto(this)">Ảnh gốc</button>`:''
  return `<details class="run-tech evidence" ${expanded?'open':''}>
   <summary>${expanded?'Ảnh lỗi':'Ảnh đính kèm'}${run.markKind?' · <span class="evidence-title '+tone+'">'+esc(text[run.markKind]||'')+'</span>':''}</summary>
   <div class="row evidence-tools">${toggle}<a href="/${photo}" download>Tải ảnh</a></div>
@@ -2411,5 +2471,5 @@ async function suggest(b){
  proposed=steps;$('proposal').innerHTML=table(['Thao tác','Đối tượng','Giá trị','Timeout (s)','Phạm vi lưu'],steps.map(a=>[...a.slice(0,3),a[3]||'Mặc định',captures(a[0])?a[4]||'Chỉ lượt chạy này':''].map(esc)))+btn('Thay các bước hiện tại',"applyProposed();$('proposal').innerHTML=''")
  }finally{b.disabled=false}
 }
-refresh()
+refresh().then(()=>studioUpdates.check('auto'))
 </script></html>

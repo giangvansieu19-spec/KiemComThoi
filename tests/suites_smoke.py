@@ -31,6 +31,25 @@ def main():
             page.goto(app.URL)
             page.wait_for_function('!!S')
             assert page.locator('.app-footer #appVersion').inner_text()=='v'+app.__version__
+            second=app.api(dict(op='project',name='Project B'))['id']
+            page.reload()
+            page.wait_for_function('S?.projects.length===2')
+            page.evaluate("go('env')")
+            page.locator('#sharedEnv').select_option(env['id'])
+            page.locator('#projectSelect').select_option(second)
+            page.wait_for_function("id=>S.project===id",arg=second)
+            assert page.locator('#sharedEnv option').count()==1
+            assert page.locator('#view').get_by_text('Dự án này chưa có môi trường.').is_visible()
+            page.get_by_role('button',name='＋ Thêm môi trường').click()
+            page.locator('#form [name=name]').fill('Demo')
+            page.locator('#form [name=url]').fill('https://project-b.example')
+            page.locator('#form [type=submit]').click()
+            page.wait_for_function("S.env.length===1")
+            assert page.locator('#view').get_by_text('https://project-b.example').is_visible()
+            page.locator('#projectSelect').select_option('default')
+            page.wait_for_function("S.project==='default'")
+            assert page.locator('#sharedEnv').input_value()==env['id']
+            assert not page.locator('#view').get_by_text('https://project-b.example').count()
             page.evaluate('document.fonts.ready')
             assert page.evaluate("""() => [...document.fonts].some(f=>f.family==='Inter' && f.status==='loaded')
                 && document.querySelector('.brand img').naturalWidth>0

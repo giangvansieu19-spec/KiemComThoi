@@ -426,6 +426,8 @@ button:disabled{cursor:not-allowed}
 .tg-form [hidden]{display:none}
 .tg-list:not([hidden]){display:grid;gap:8px;max-height:155px;overflow:auto;padding:6px 10px;border-left:2px solid #dbe6fb}
 .tg-list label,.tg-card b{overflow-wrap:anywhere}
+.tg-group:not([hidden]){display:grid;gap:6px}
+.tg-group b{font-size:13px;color:#425775;overflow-wrap:anywhere}
 .tg-scope{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .tg-scope button{padding:0;width:34px;height:32px;flex:none;display:grid;place-items:center}
 .tg-scope button::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
@@ -448,3 +450,17 @@ button:disabled{cursor:not-allowed}
 #closedStudio:not([hidden]){min-height:100dvh;display:grid;place-items:center;padding:20px;text-align:center}
 #closedStudio .box{max-width:440px;padding:30px}
 #closedStudio p{margin:0;color:#526782}
+
+#updateBadge{color:#056856;background:#daf8ef;font-size:13px;padding:6px 10px}
+.update-card{max-width:820px}
+.update-card fieldset{padding:0;border:0;margin:20px 0 10px;min-width:0}
+.update-card fieldset label{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.release-notes,.update-result{background:#f2f6fc;padding:14px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
+.release-notes{max-height:240px;overflow:auto}
+#updateCurrent{width:min(450px,92vw);padding:24px}
+#updateCurrent h2{font-size:19px;margin:0;color:#056856}
+#updateCurrent form{display:flex;justify-content:flex-end;margin-top:20px}
+#updateCurrent button{margin:0}
+.update-ok{color:#056856}
+.update-warning{color:#965000}
+#updateProgress{max-width:min(460px,90vw)}

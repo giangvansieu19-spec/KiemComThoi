@@ -5,3 +5,5 @@ __pycache__/
 .env
 QA_Backup_*.zip
 /QA Studio.lnk
+/.updates/
+/.signing/

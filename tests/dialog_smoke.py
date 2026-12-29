@@ -10,11 +10,16 @@ def test_dialogs():
                env=[],archived=[],accounts=[],bugs=[],cases=[],docs=[],sources=[],runs=[],suites=[],policy=dict(auto=False))
     saved=[]
     selection={}
+    release=dict(current='1.2.0',available=True,latest='1.2.1',package=True,notes='Release notes')
+    checks=[]
     def respond(route):
         asset=route.request.url.removeprefix('http://localhost/')
-        if asset in ('locator-risk.js','studio.js','telegram.js','studio.css'):
+        if asset in ('locator-risk.js','studio.js','updates.js','telegram.js','studio.css'):
             mime='text/css' if asset.endswith('.css') else 'text/javascript'
             return route.fulfill(content_type=mime+'; charset=utf-8',path=Path(__file__).parents[1]/'web'/asset)
+        if asset.startswith('update/'):
+            checks.append(asset)
+            return route.fulfill(json=release)
         if asset.startswith('launcher/'):
             return route.fulfill(json=dict(focus=False))
         if route.request.url=='http://localhost/':
@@ -22,6 +27,9 @@ def test_dialogs():
         if route.request.url=='http://localhost/api':
             data=route.request.post_data_json
             if data['op']=='state': return route.fulfill(json=state)
+            if data['op']=='environmentCatalog':
+                return route.fulfill(json=dict(items=[dict(id='demo',name='Demo',project='default'),
+                    dict(id='prod',name='Prod',project='default'),dict(id='extra',name='Demo',project='second')]))
             if data['op']=='telegramChats': return route.fulfill(json=dict(chats=[dict(id='-123',name='QA')]))
             if data['op']=='testTelegram': return route.fulfill(json={})
             if data['op'] in ('pick','check'):
@@ -52,11 +60,31 @@ def test_dialogs():
         page.on('pageerror',lambda err:errors.append(str(err)))
         page.goto('http://localhost/')
         page.wait_for_function('!!S')
+        page.locator('#updateBadge').click()
+        assert page.locator('#updatePanel').get_by_text('Release notes').is_visible()
+        install=page.get_by_role('button',name='Cập nhật ngay')
+        assert install.is_visible()
+        release.update(available=False,latest='1.2.0')
+        page.evaluate("studioUpdates.check('auto')")
+        assert not page.locator('#updateCurrent').is_visible() and not install.count()
+        page.evaluate("Promise.all([studioUpdates.check(),studioUpdates.check()])")
+        assert checks.count('update/check')==1
+        assert page.locator('#currentRelease').inner_text()=='v1.2.0'
+        page.get_by_role('button',name='Đã hiểu').click()
+        release.update(warning='Không thể kiểm tra phiên bản.')
+        page.evaluate("studioUpdates.check()")
+        assert page.locator('#updatePanel .update-warning').is_visible()
+        assert not page.locator('#updateCurrent').is_visible()
+        release.update(warning='',latest='1.1.0')
+        page.evaluate("studioUpdates.check()")
+        assert 'mới hơn bản phát hành' in page.locator('#updatePanel').inner_text()
+        assert not page.locator('#updateCurrent').is_visible()
         page.evaluate("S.env=[{id:'demo',name:'Demo'},{id:'prod',name:'Prod'}];go('settings')")
         page.get_by_role('button',name='Telegram',exact=True).click()
         page.evaluate("S.projects.push({id:'second',name:'Dự án thứ hai'})")
         page.get_by_text('Thiết lập Telegram',exact=True).click()
         tg=page.locator('.tg-form')
+        tg.wait_for()
         for width in (375,1200):
             page.set_viewport_size(dict(width=width,height=720))
             assert tg.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
@@ -77,14 +105,17 @@ def test_dialogs():
             if not hidden: arrow.click()
             arrow.click()
             assert box.is_checked() and items.is_visible()
-            assert items.locator('input:checked').count()==2
-            items.locator('input').last.uncheck()
+            assert items.locator('input:checked:enabled').count()==2
+            items.locator('input:enabled').last.uncheck()
             assert not box.is_checked()
             arrow.click()
             assert items.is_hidden() and arrow.get_attribute('aria-expanded')=='false'
-            assert items.locator('input:checked').count()==1
+            assert items.locator('input:checked:enabled').count()==1
         tg.locator('button[aria-controls=tgProjects]').click()
         tg.locator('[name=projectIds][value=second]').check()
+        assert tg.locator('[name=envs][value=extra]').is_enabled()
+        tg.locator('button[aria-controls=tgEnvs]').click()
+        tg.locator('[name=envs][value=extra]').uncheck()
         tg.locator('[name=enabled]').check()
         page.get_by_role('button',name='Lưu cấu hình',exact=True).click()
         page.locator('#modal').wait_for(state='hidden')

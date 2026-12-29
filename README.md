@@ -4,6 +4,14 @@ Xem [lịch sử cập nhật](CHANGELOG.md) và lưu ý trước khi nâng cấ
 
 Khi phát hành, cập nhật `__version__` trong `core/__init__.py`, ghi thay đổi vào `CHANGELOG.md` và tạo Git tag có tiền tố `v` cho cùng phiên bản. Footer đọc phiên bản từ máy chủ. Các lần push thông thường giữ nguyên số phiên bản.
 
+### Cập nhật phần mềm từ v1.2.0
+
+Mở **Cài đặt chung → Cập nhật phần mềm** để kiểm tra hoặc tắt kiểm tra tự động. QA Studio chỉ hỏi GitHub về Release chính thức tối đa mỗi 24 giờ khi mở ứng dụng. Có thể bấm **Kiểm tra cập nhật** bất cứ lúc nào. Với kho riêng tư hoặc máy không truy cập được GitHub, dùng **Chọn gói ZIP đã ký**. Cần Internet để cài thư viện nếu requirements.txt thay đổi và thư viện chưa có sẵn.
+
+Lưu công việc, đóng các tab QA Studio khác, kết thúc phiên Chrome và chờ các tác vụ hoàn tất. Bấm **Cập nhật ngay**, xác nhận và đợi trang tự tải lại. Nếu bị gián đoạn, mở lại **QA Studio.bat** để khôi phục. Hãy chờ ít nhất 75 giây nếu bản thử còn giữ cổng. Không xóa thư mục `.updates` vì có thể chứa môi trường Python đang dùng, bản sao dữ liệu nhạy cảm và nhật ký khôi phục. Mỗi lần cập nhật cần đủ chỗ cho một bản sao thư mục data và mã nguồn. Bản sao nằm trong `.updates/<mã lần cập nhật>/old`. Bản sao cục bộ không được mã hóa riêng. Trên máy lập trình, hãy lưu các chỉnh sửa mã nguồn trước khi cài.
+
+**Dành cho người phát hành**. Chạy `.venv\Scripts\python.exe -B -m launcher.release` từ thư mục dự án trên máy ký, sau đó đính kèm `dist/QA-Studio-X.Y.Z.zip` vào GitHub Release chính thức có tag `vX.Y.Z` và ghi nội dung thay đổi. Dùng đúng tên gói. ZIP mã nguồn tự tạo của GitHub không có chữ ký phù hợp. Mọi máy phải cài bản đầu tiên có khóa công khai tin cậy trước khi nhận bản cao hơn. Không đưa `.signing`, `.updates`, `data` hay `.venv` lên GitHub. Khóa ký `.signing/release.dpapi` được bảo vệ bằng Windows DPAPI theo tài khoản Windows. Nếu mất quyền truy cập khóa, cần phân phối lại bản có khóa công khai mới qua kênh tin cậy. Việc sao chép riêng tệp DPAPI sang máy khác không đảm bảo khôi phục được khóa.
+
 **Trước khi cập nhật từ bản từng lưu database trên Git**, hãy sao lưu trong Cài đặt chung và giữ một bản sao thư mục `data` ngoài thư mục dự án khi ứng dụng đã dừng. Git có thể xóa tệp được theo dõi trước đó khi nhận thay đổi. Bản mới lưu `data/qa.db` cục bộ và bỏ qua thư mục `data` khi thêm mã nguồn vào Git.
 
 Khi mở lại shortcut, ứng dụng kiểm tra tab đang hoạt động. Nếu trình duyệt vừa gặp sự cố, có thể cần đợi tối đa 75 giây hoặc mở địa chỉ localhost trực tiếp. Khi thoát, các tab cùng trình duyệt được thông báo. Hãy lưu thay đổi ở mọi tab trước khi thoát. Nếu còn báo cáo Telegram trong hàng đợi, hãy đợi gửi xong rồi bấm Thoát lại.
@@ -44,7 +52,11 @@ Thanh đầu trang dùng chung bộ chọn dự án và môi trường. Chọn m
 
 Trong Kịch bản kiểm thử, tìm theo tên rồi chọn Sửa. Dùng ◎ để chọn đối tượng trên trang, ⌕ để kiểm tra định vị và ⋮ để chèn, nhân bản hoặc xóa bước. Khi đóng trình soạn với nội dung chưa lưu, ứng dụng sẽ hỏi xác nhận. Kịch bản có các bước khác với lần chạy gần nhất sẽ hiện Đã sửa · Cần chạy lại. Các lượt cũ vẫn nằm trong lịch sử, nhưng chưa được tính là kết quả của phiên bản mới.
 
-Mỗi kịch bản thuộc một dự án và một môi trường. Tài khoản và nguồn dữ liệu gắn với một môi trường, dùng chung giữa các dự án sử dụng chính môi trường đó. Tài liệu và chính sách tự dọn lịch sử vẫn dùng chung.
+Mỗi môi trường thuộc một dự án. Tài khoản, kịch bản, luồng và nguồn Excel chỉ dùng trong dự án và môi trường tương ứng. Tài liệu dùng chung giữa các môi trường trong cùng dự án. Chính sách dọn lịch sử áp dụng toàn ứng dụng.
+
+Khi mở v1.1.1 lần đầu với dữ liệu cũ, QA Studio tạo bản sao SQLite trong `data/QA_before_env_*.db` trước khi chuyển đổi. Bản sao chứa dữ liệu cục bộ, cần được bảo quản như `qa.db`. Môi trường dùng chung được tách theo các dự án đã sử dụng. Nếu chưa đủ thông tin, hãy chọn dự án ở đầu trang rồi vào **Môi trường → Chưa gán dự án → Gán dự án**. Kiểm tra kỹ URL trước khi xác nhận.
+
+Khi chuyển kịch bản, hãy chọn môi trường ở dự án đích. Lịch sử đi cùng kịch bản và giữ tên môi trường cũ trong nhóm Chưa gán. Hãy cấu hình lại tài khoản và biến phù hợp ở dự án đích.
 
 1. Trong Kịch bản kiểm thử, chọn Chưa gán → Sửa → chọn môi trường → Lưu. Làm tương tự tại Nguồn dữ liệu bằng nút Gán môi trường. Các bản ghi cũ chưa gán không chạy được.
 2. Muốn giữ bản Staging, chọn ⋮ → Nhân bản rồi chọn Prod và xem lại bản sao. Mặc định giữ biến tài khoản, định vị, thao tác và Timeout. Giá trị nhập, lựa chọn, kết quả so sánh và chữ hiển thị cần kiểm tra được để trống. Kiểm tra lại cả URL, XPath, khóa Excel và dữ liệu trước khi lưu. Khi nhập Excel phải chọn một môi trường cho toàn bộ tệp.
@@ -56,7 +68,7 @@ Mỗi kịch bản thuộc một dự án và một môi trường. Tài khoản
 Giữ ít nhất một dự án hoạt động. Khi chỉ còn một dự án, hãy tạo thêm hoặc khôi phục một dự án khác để có thể lưu trữ hoặc xóa dự án hiện tại. Các thao tác này bị khóa khi công cụ đang chạy.
 
 - Lưu trữ ẩn dự án và tạm ngừng tự dọn lịch sử của dự án đó. Chọn Đã lưu trữ → Khôi phục để sử dụng lại. Sau khi khôi phục, chính sách dọn lịch sử lại áp dụng nếu đang bật.
-- Xóa dự án yêu cầu nhập đúng tên và xóa vĩnh viễn kịch bản, lịch sử, phiếu lỗi cùng ảnh còn liên kết riêng với dự án. Dữ liệu dùng chung, ảnh đã tách khỏi log và bản sao lưu trước đây vẫn còn. Nhật ký xóa được lưu trong SQLite.
+- Xóa dự án yêu cầu nhập đúng tên. Thao tác này xóa vĩnh viễn môi trường, tài khoản, nguồn Excel, biến, tài liệu, kịch bản, luồng, lịch sử, phiếu lỗi và các tệp chỉ thuộc dự án đó. Tệp còn được dự án khác sử dụng, ảnh đã tách khỏi log và bản sao lưu trước đây vẫn còn. Nhật ký xóa được lưu trong SQLite.
 - Tùy chọn sao lưu mặc định bật. Tệp project-*.zip nằm trong data chứa project.json và các ảnh còn liên kết, không mã hóa và chưa có chức năng nhập lại tự động. Giữ tệp ở nơi được bảo vệ. Nếu sao lưu thất bại, ứng dụng dừng trước khi xóa.
 
 ## Đăng nhập qua SSO
@@ -141,5 +153,6 @@ Từ thư mục gốc, chạy các lệnh sau để kiểm tra sau khi cài thư
 node tests/test_history.js
 .\.venv\Scripts\python.exe -B -m tests.test_flow
 ```
-#   K i e m C o m T h o i  
+#   K i e m C o m T h o i 
+ 
  

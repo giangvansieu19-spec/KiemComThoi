@@ -1,5 +1,17 @@
 # Lịch sử cập nhật QA Studio
 
+## v1.2.0
+
+- Thêm Cài đặt chung → Cập nhật phần mềm. Tự kiểm tra GitHub Releases tối đa một lần mỗi 24 giờ và báo ở chân trang. Người dùng xác nhận trước khi cài.
+- Hỗ trợ gói ZIP đã ký Ed25519. Kiểm tra phiên bản, danh sách tệp và SHA-256 trước khi thay tệp.
+- Sao lưu dữ liệu và các tệp được thay thế. Kiểm tra máy chủ mới trên localhost và khôi phục nếu khởi động thất bại.
+
+## v1.1.1
+
+- Tách môi trường, tài khoản và nguồn Excel theo dự án. Ghi nhớ lựa chọn môi trường của từng dự án trên trình duyệt.
+- Kiểm tra dự án khi lưu kịch bản, ghi thao tác, chọn phần tử, thực thi và tải dữ liệu. Nhóm môi trường theo dự án trong cài đặt Telegram.
+- Tạo bản sao SQLite cục bộ trước khi nâng cấp dữ liệu cũ. Vào **Môi trường → Chưa gán dự án** để xử lý dữ liệu chưa xác định được dự án.
+
 ## v1.1.0 — 29/12/2026
 
 ### Tính năng mới

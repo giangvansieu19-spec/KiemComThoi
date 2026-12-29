@@ -93,6 +93,8 @@ class TelegramTest(unittest.TestCase):
         tg.save(self.root,'default',config)
         self.assertEqual(tg.public(self.root,second)['projectIds'],['default'])
         args=dict(self.args,botToken='',project=second,mode='all')
+        with self.assertRaises(ValueError):
+            app.api(dict(args,projectIds=[second]))
         for ids in ([],['invalid']):
             with self.assertRaises(ValueError):
                 app.api(dict(args,projectIds=ids))

@@ -270,7 +270,7 @@ return (async ()=>{
  const navigation=explainRun({failedStep:2,steps:[['Thấy','Home',''],['Chờ chuyển trang','/home','']],error:'Bước 2 · Page.wait_for_url: Timeout 30000ms exceeded.'})
  assert(navigation.help.includes('Bấm'))
  const evidence={shot:'marked.png',originalShot:'original.png',markKind:'dropdown'}
- assert(failurePhoto(evidence).includes('src="/marked.png"'))
+ assert(failurePhoto(evidence).includes('src="/marked.png?project=default"'))
  assert(failurePhoto(evidence,false).includes('Ảnh đính kèm'))
  assert(failurePhoto(evidence).includes('Ảnh gốc'))
  assert(failurePhoto({...evidence,markKind:'previous'}).includes('Vị trí vừa bấm'))

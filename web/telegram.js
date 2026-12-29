@@ -4,7 +4,7 @@ const telegramModes=[
  {id:'flow',name:'Khi hoàn tất lượt chạy theo luồng'}
 ]
 function telegramPanel(){
- const t=S.telegram||{},names=(t.envs||[]).map(id=>find('env',id).name||'Môi trường đã xóa')
+ const t=S.telegram||{},names=t.envLabels||[]
  const selected=[...S.projects,...(S.archived||[])].filter(p=>t.projectIds?.includes(p.id))
  const scope=t.allProjects?'Tất cả dự án, kể cả dự án mới':selected.map(p=>p.name).join(', ')||'Chưa chọn dự án'
  return box(`<div class=tg-head>
@@ -28,12 +28,14 @@ async function forgetTelegram(){
  await send({op:'forgetTelegram'});await refresh()
 }
 function telegramScope(title,unit,master,list,name,items,ids,all){
+ const option=item=>`<label><input type=checkbox name="${name}" value="${esc(item.id)}" ${all||ids.includes(item.id)?'checked':''}> ${esc(item.name)}${item.archived?' (đã lưu trữ)':''}</label>`
+ const choices=list==='tgEnvs'?items.map(group=>`<div class=tg-group data-project="${esc(group.id)}"><b>${esc(group.name)}</b>${group.items.map(option).join('')}</div>`).join(''):items.map(option).join('')
  return `<fieldset><legend>${title}</legend>
   <div class=tg-scope>
    <label><input id="${master}" type=checkbox ${all?'checked':''}> Tất cả ${unit}, kể cả ${unit} mới</label>
    <button type=button aria-controls="${list}" aria-expanded="${!all}" aria-label="Danh sách ${unit}"></button>
   </div>
-  <div id="${list}" class=tg-list ${all?'hidden':''}>${items.map(item=>`<label><input type=checkbox name="${name}" value="${esc(item.id)}" ${all||ids.includes(item.id)?'checked':''}> ${esc(item.name)}${item.archived?' (đã lưu trữ)':''}</label>`).join('')||'<small>Chưa có '+unit+'.</small>'}</div>
+  <div id="${list}" class=tg-list ${all?'hidden':''}>${choices||'<small>Chưa có '+unit+'.</small>'}</div>
  </fieldset>`
 }
 function bindTelegramScope(header){
@@ -49,9 +51,13 @@ function bindTelegramScope(header){
  // Selecting existing items individually never subscribes to future items.
  list.onchange=()=>{master.checked=false}
 }
-function editTelegram(){
+async function editTelegram(){
+ const project=currentProject
+ const {items}=await send({op:'environmentCatalog'})
+ if(project!==currentProject||$('modal').open)return
  const t=S.telegram||{},envs=t.envs||[]
  const ids=t.projectIds||[currentProject],projects=[...S.projects,...(S.archived||[]).filter(p=>ids.includes(p.id))]
+ const groups=projects.map(p=>({...p,items:items.filter(e=>e.project===p.id)})).filter(g=>g.items.length)
  const check=(name,label,checked)=>`<label><input type=checkbox name="${name}" ${checked?'checked':''}> ${label}</label>`
  popup('Thông báo Telegram',`<div class=tg-form>
   <div class=tg-enable>${check('enabled','Bật thông báo Telegram',t.enabled)}</div>
@@ -63,7 +69,7 @@ function editTelegram(){
   <div class=row><button type=button onclick="tryTelegram(this,'testTelegram')">Gửi thử</button><span id=tgStatus class=grow role=status></span></div>
   ${telegramScope('Áp dụng cho dự án','dự án','tgAllProjects','tgProjects','projectIds',projects,ids,t.allProjects)}
   <label>Điều kiện gửi<select name=mode>${opts(telegramModes,t.mode||'fail')}</select></label>
-  ${telegramScope('Môi trường','môi trường','tgAll','tgEnvs','envs',S.env,envs,!envs.length)}
+  ${telegramScope('Môi trường','môi trường','tgAll','tgEnvs','envs',groups,envs,!envs.length)}
   <fieldset><legend>Nội dung</legend>${check('details','Hiện bước lỗi và nhóm lỗi',t.details!==false)}
    ${check('photo','Gửi một ảnh lỗi đã đánh dấu',t.photo)}
    ${check('excel','Gửi Excel tóm tắt kết quả',t.excel)}
@@ -79,6 +85,15 @@ function editTelegram(){
    notify('Đã lưu cấu hình Telegram')
   },{subtitle:'Một kết nối chung cho các dự án được chọn',submitLabel:'Lưu cấu hình'})
  $('form').querySelectorAll('.tg-scope').forEach(bindTelegramScope)
+ function filterGroups(){
+  const selected=new FormData($('form')).getAll('projectIds')
+  for(const group of $('tgEnvs').querySelectorAll('.tg-group')){
+   group.hidden=!$('tgAllProjects').checked&&!selected.includes(group.dataset.project)
+   for(const item of group.querySelectorAll('input'))item.disabled=group.hidden
+  }
+ }
+ $('tgAllProjects').closest('fieldset').addEventListener('change',filterGroups)
+ filterGroups()
  const field=$('form').elements.botToken
  field.oninput=()=>{$('tgChats').hidden=true;$('tgStatus').textContent=''}
  $('modal').addEventListener('close',()=>{field.value=''},{once:true})

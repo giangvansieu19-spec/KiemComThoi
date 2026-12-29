@@ -41,6 +41,7 @@ const studioSession=(()=>{
  window.addEventListener('pageshow',start)
  channel.onmessage=event=>{if(event.data==='stopped')showClosed()}
  return {
+  id,pause(){clearInterval(interval)},
   async stop(){
    const response=await fetch('/launcher/stop',{method:'POST'})
    if(response.status===409)throw Error((await response.json()).error)

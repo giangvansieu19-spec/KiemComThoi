@@ -1,4 +1,5 @@
 import base64, ctypes as c, io, json, os, sqlite3, threading, time, uuid, webbrowser, sys
+from launcher import updates
 from launcher.launcher import HOST, URL, INSTANCE, BrowserTabs
 from pathlib import Path
 import re, zipfile, queue
@@ -6,7 +7,7 @@ from urllib.parse import urljoin, urlsplit, parse_qs, quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 import openpyxl, requests
-from core import __version__, backup as qa_backup, projects as qa_projects, steps as steps_api
+from core import __version__, environments, backup as qa_backup, projects as qa_projects, steps as steps_api
 from core import telegram as qa_telegram, variables as qa_variables, wait as qa_wait
 from core.backup import PROJECT_KINDS, DOCUMENT_FILE
 from core.evidence import PreviousControl, capture, shot_files
@@ -55,12 +56,18 @@ def scoped(kind,key,pid):
         raise ValueError('Dữ liệu không thuộc dự án đã chọn hoặc đã bị xóa.')
     return record
 
-def move_case(key,pid,destination):
+def move_case(key,pid,destination,env_id):
     case=scoped('cases',key,pid)
     project_id(destination)
-    qa_variables.check_writers(case['steps'],variable_map(destination,case.get('envId')))
+    if destination==pid: raise ValueError('Hãy chọn một dự án khác.')
+    target=scoped('env',env_id,destination)
+    if any(owner(s)==pid and key in s['ids'] for s in rows('suites')):
+        raise ValueError('Hãy bỏ kịch bản khỏi luồng trước khi chuyển dự án.')
+    qa_variables.check_writers(case['steps'],variable_map(destination,env_id))
     with closing(db()) as con,con:
-        con.execute("UPDATE items SET v=json_remove(v,'$.order') WHERE k='cases' AND id=?",(key,))
+        con.execute("UPDATE items SET v=json_set(json_remove(v,'$.order'),'$.envId',?) WHERE k='cases' AND id=?",(target['id'],key))
+        con.execute("""UPDATE items SET v=json_remove(v,'$.envId','$.accountId','$.sourceId')
+                       WHERE k='runs' AND json_extract(v,'$.case')=?""",(key,))
         con.execute("""UPDATE items SET v=json_set(v,'$.project',?)
                      WHERE (k='cases' AND id=?) OR (k='runs' AND json_extract(v,'$.case')=?) OR
                      (k='bugs' AND json_extract(v,'$.run') IN
@@ -79,6 +86,8 @@ def run_summaries():
                WHERE r.k='runs' ORDER BY r.rowid DESC""")]
 def put(k,v):
     v.setdefault('id',uid())
+    if k in environments.KINDS:
+        v.setdefault('project',DEFAULT)
     with closing(db()) as con,con:
         # Keep the original row position for cases without a custom order.
         sql=('INSERT INTO items VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET v=excluded.v'
@@ -873,11 +882,13 @@ def worker(data):
     failed=False
     data['_reportRows']=[]
     try:
-        env=get('env',data['env'])
-        if not env: raise ValueError('Hãy chọn môi trường')
-        acc=get('accounts',data.get('account'))
+        env=required_env(data)
+        pid=owner(data)
+        acc=scoped('accounts',data['account'],pid) if data.get('account') else {}
         if acc and acc['env']!=env['id']: raise ValueError('Sai môi trường tài khoản')
-        config=env,acc,get('sources',data.get('source'))
+        source=scoped('sources',data['source'],pid) if data.get('source') else {}
+        if source and source.get('envId')!=env['id']: raise ValueError('Sai môi trường dữ liệu.')
+        config=env,acc,source
         summary=None
         with sync_playwright() as p:
             browser=p.chromium.launch(channel='chrome',headless=data.get('hidden',False))
@@ -911,7 +922,7 @@ def worker(data):
                             rows=[qa_telegram.entry(r) for r in data['_reportRows']],
                             total=len(data['ids']),failed=failed,stopped=stop.is_set(),
                             date=time.strftime('%d/%m/%Y %H:%M:%S'),seconds=time.monotonic()-started)
-                qa_telegram.schedule(DATA,pid,env['id'],report,secret)
+                qa_telegram.schedule(DATA,pid,env['id'],report,secret,env.get('legacyEnv'))
             except Exception:
                 qa_telegram.delivery[pid]='Không chuẩn bị được báo cáo Telegram.'
         job['busy']=False
@@ -978,7 +989,7 @@ def cleanup_loop():
     while True:
         try:
             with lock:
-                if not job['busy']: clear_runs({},True)
+                if not switching_version() and not job['busy']: clear_runs({},True)
         except Exception as e: print('Lỗi dọn lịch sử',e)
         time.sleep(3600)
 
@@ -1023,6 +1034,7 @@ def save_document(d,pid,old):
 
 def project_data(pid):
     data={k:[r for r in rows(k) if owner(r)==pid] for k in PROJECT_KINDS}
+    for account in data['accounts']: account.pop('secret',None)
     data['variables']=[qa_variables.public(r) for r in data['variables']]
     return qa_projects.preview(DATA,data)
 
@@ -1051,6 +1063,7 @@ def change_project(d,pid):
         qa_projects.archive(DATA,path,p,data,files)
     shared=shot_files(r for r in run_summaries() if owner(r)!=pid)
     shared.update(r.get('file') for r in rows('docs') if owner(r)!=pid)
+    shared.update(r.get('file') for r in rows('sources') if owner(r)!=pid)
     with closing(db()) as con,con:
         con.executemany('DELETE FROM items WHERE k=? AND id=?',
                         [(k,r['id']) for k,records in data.items() for r in records])
@@ -1069,9 +1082,11 @@ def change_project(d,pid):
 def production(env):
     return bool(env.get('production') or re.search(r'(?i)(?:^|[^a-z])pro(?:d(?:uction)?)?(?:$|[^a-z])',env['name']))
 
-def required_env(d):
+def required_env(d,pid=None):
     env=get('env',d.get('env'))
     if not env: raise ValueError('Hãy chọn môi trường hợp lệ.')
+    if owner(env)!=(pid if pid is not None else owner(d)):
+        raise ValueError('Môi trường không thuộc dự án đang chọn.')
     return env
 
 PRIORITIES=('Cao','Trung bình','Thấp')
@@ -1138,15 +1153,15 @@ def flow_settings(flow,ids):
     return dict(name=name,stopOnError=flow.get('stopOnError') is not False)
 
 def check_run(d,pid,available=(),protected_names=frozenset()):
-    env=required_env(d)
+    env=required_env(d,pid)
     key=env['id']
     account=get('accounts',d.get('account'))
     source=get('sources',d.get('source'))
-    if d.get('account') and account.get('env')!=key:
+    if d.get('account') and (account.get('env')!=key or owner(account)!=pid):
         raise ValueError('Tài khoản không thuộc môi trường đã chọn.')
     if account and not account.get('secret'):
         raise ValueError('Vào Tài khoản → Sửa và nhập lại mật khẩu sau khi khôi phục.')
-    if d.get('source') and source.get('envId')!=key:
+    if d.get('source') and (source.get('envId')!=key or owner(source)!=pid):
         raise ValueError('Nguồn dữ liệu không thuộc môi trường đã chọn.')
     if not d.get('ids'): raise ValueError('Chọn kịch bản trước khi chạy.')
     inputs=variable_map(pid,key)
@@ -1296,7 +1311,9 @@ def api(d):
     project_id(pid)
     def progress():
         snapshot={k:v for k,v in job.items() if k!='result'}
-        if snapshot.get('recordProject',DEFAULT)!=pid: snapshot['steps']=[]
+        if snapshot.get('recordProject',DEFAULT)!=pid:
+            snapshot['steps']=[]
+            snapshot.pop('recordEnv',None)
         if snapshot.get('project',DEFAULT)!=pid:
             snapshot['message']='Đang chạy dự án khác' if snapshot['busy'] else ''
             snapshot['suiteName']=''
@@ -1311,6 +1328,11 @@ def api(d):
         state['runs']=run_summaries()
         state['version']=__version__
         state['telegram']=qa_telegram.public(DATA,pid)
+        qa_telegram.expand_legacy_envs(state['telegram'],state['env'])
+        labels={p['id']:p['name'] for p in projects(True)}
+        names={e['id']:labels[owner(e)]+' · '+e['name'] for e in state['env'] if owner(e) in labels}
+        state['telegram']['envLabels']=[names.get(key,'Môi trường đã xóa') for key in state['telegram']['envs']]
+        state['pendingEnvironments']=environments.pending(state)
         for env in state['env']: env['production']=production(env)
         for kind in PROJECT_KINDS:
             state[kind]=[r for r in state[kind] if owner(r)==pid]
@@ -1340,8 +1362,16 @@ def api(d):
     with lock:
         if job['busy']: raise ValueError('Đang chạy, vui lòng đợi')
         project_id(pid)
+        if op=='environmentCatalog':
+            return {'items':[dict(id=e['id'],name=e['name'],project=owner(e),production=production(e))
+                             for e in rows('env') if owner(e)]}
+        if op=='assignEnvironment':
+            target=None if k=='env' else required_env(d)
+            with closing(db()) as con,con:
+                environments.assign(con,k,d['id'],pid,target)
+            return {}
         if op=='saveTelegram':
-            return qa_telegram.configure(DATA,pid,d,{e['id'] for e in rows('env')},secret,
+            return qa_telegram.configure(DATA,pid,d,{e['id']:owner(e) for e in rows('env') if owner(e)},secret,
                                          {p['id'] for p in projects(True)})
         if op=='forgetTelegram':
             qa_telegram.forget(DATA,pid)
@@ -1389,10 +1419,9 @@ def api(d):
             with closing(db()) as con,con:
                 con.execute("UPDATE items SET v=? WHERE k='suites' AND id=?",(dump(value),value['id']))
             return value
-        if op=='moveCase': return move_case(d['id'],pid,d['destination'])
+        if op=='moveCase': return move_case(d['id'],pid,d['destination'],d.get('env'))
         if op=='assignSource':
-            source=get('sources',d['id'])
-            if not source: raise ValueError('Không tìm thấy nguồn dữ liệu.')
+            source=scoped('sources',d['id'],pid)
             source['envId']=required_env(d)['id']
             return put('sources',source)
         if op=='clearRuns': return clear_runs(d)
@@ -1404,7 +1433,9 @@ def api(d):
             return put('settings',dict(id='retention',auto=d['auto'] is True,days=d['days'],photos=d['photos']))
         if op in ('record','run','pick','check'):
             inspecting=op in ('pick','check')
-            if inspecting: env=required_env(d)
+            env=required_env(d)
+            if op=='record' and production(env) and d.get('confirmedProd')!=[env['id'],env['url']]:
+                raise ValueError('Hãy xác nhận ghi trên Production.')
             if op=='check':
                 d['locatorVariables']=preview_variables(d['query'],pid,env['id'])
             if op=='run':
@@ -1429,7 +1460,7 @@ def api(d):
             threading.Thread(target=worker,args=(d,),daemon=True).start()
             return {'token':job['token']}
         if k not in ('env','accounts','cases','docs','sources','bugs'): raise ValueError('Sai nhóm')
-        old=scoped(k,d['id'],pid) if k in PROJECT_KINDS and d.get('id') else get(k,d.get('id'))
+        old=scoped(k,d['id'],pid) if d.get('id') else {}
         if k=='docs' and op in ('save','upload'): return save_document(d,pid,old)
         if op=='delete' and old:
             if k=='env' and any(x.get('envId')==old['id'] for group in ('cases','sources','suites','variables') for x in rows(group)):
@@ -1439,7 +1470,8 @@ def api(d):
             if k=='env' and editor and editor.env['id']==old['id']: close_editor()
             if k=='cases':
                 for ref in steps_api.fixed_refs(old): (DATA/ref).unlink(missing_ok=True)
-            if old.get('file'): (DATA/old['file']).unlink(missing_ok=True)
+            if old.get('file') and not any(r.get('file')==old['file'] for r in rows(k)):
+                (DATA/old['file']).unlink(missing_ok=True)
             return {}
         if op=='upload':
             if k in ('cases','sources'): env_id=required_env(d)['id']
@@ -1449,7 +1481,7 @@ def api(d):
                 openpyxl.load_workbook(io.BytesIO(raw),read_only=True).close()
                 file=uid()+ext
                 (DATA/file).write_bytes(raw)
-                put(k,dict(name=d['name'],file=file,envId=env_id))
+                put(k,dict(project=pid,name=d['name'],file=file,envId=env_id))
             elif k=='cases' and ext=='.xlsx':
                 groups={}
                 notes={}
@@ -1478,7 +1510,7 @@ def api(d):
         if op!='save': raise ValueError('Yêu cầu không hợp lệ')
         v={'name':d['name'].strip(),'id':old.get('id',uid())}
         if not v['name']: raise ValueError('Thiếu tên')
-        if k in ('cases','bugs'): v['project']=pid
+        if k in PROJECT_KINDS: v['project']=pid
         if k=='cases':
             v['envId']=required_env(d)['id']
             if old.get('envId')==v['envId'] and 'order' in old: v['order']=old['order']
@@ -1504,7 +1536,7 @@ def api(d):
             if v['sso'] and v['sso']!=old.get('sso') and d.get('confirmSSO')!=v['sso']:
                 raise ValueError('Hãy xác nhận địa chỉ đăng nhập SSO trước khi lưu.')
         elif k=='accounts':
-            if not get('env',d['env']): raise ValueError('Thiếu môi trường')
+            required_env(d)
             if not d['password'] and (old.get('env')!=d['env'] or not old.get('secret')): raise ValueError('Nhập mật khẩu')
             v.update(user=d['user'],role=d['role'],rights=d['rights'],env=d['env'],secret=secret(d['password']) if d['password'] else old['secret'])
         elif k=='bugs':
@@ -1532,6 +1564,7 @@ def backup_request(action,raw=b'',token=''):
             return result
 
 WEB_ASSETS={
+    '/updates.js':'text/javascript;charset=utf-8',
     '/studio.js':'text/javascript;charset=utf-8',
     '/telegram.js':'text/javascript;charset=utf-8',
     '/studio.css':'text/css;charset=utf-8',
@@ -1540,7 +1573,46 @@ WEB_ASSETS={
     '/inter-latin-600.woff2':'font/woff2',
 }
 
+trial = '--trial' in sys.argv
+def switching_version():
+    return trial and (updates.WORK/'pending.json').exists()
+
+
 class Handler(BaseHTTPRequestHandler):
+    updating = False
+
+    def update_request(self,size):
+        action = self.path.split('/')[-1]
+        if DATA!=ROOT/'data' or __name__!='__main__':
+            return self.send(b'{}',status=404)
+        if action in ('auto','check','on','off','status'):
+            return self.send(dump(updates.status(action)).encode())
+        if action!='install' or not 0<=size<=updates.LIMIT:
+            raise ValueError('Gói ZIP không hợp lệ hoặc vượt 32 MB.')
+        tab=self.headers.get('X-Studio-Tab','')
+        def ready():
+            if self.updating or job['busy'] or (editor and not editor.closed) or qa_telegram.pending():
+                raise ValueError('Hãy đợi tác vụ hoàn tất và kết thúc phiên Chrome trước khi cập nhật.')
+            if self.tabs.other_tabs(tab):
+                raise ValueError('Hãy lưu thay đổi và đóng các tab QA Studio khác trước khi cập nhật.')
+        with lock:
+            ready()
+        raw=self.rfile.read(size)
+        with updates.mutex:
+            task,target,digest=updates.prepare(raw,self.headers.get('X-Release',''))
+            with lock:
+                ready()
+                marker=updates.WORK/'active'
+                marker.touch(exist_ok=False)
+                try:
+                    updates.launch(task,target,digest)
+                except Exception:
+                    marker.unlink()
+                    raise
+                Handler.updating=True
+                self.send(dump(dict(target=target)).encode())
+                self.server.shutdown()
+
     tabs=BrowserTabs()
 
     def send(self,b,mime='application/json',download='',status=200):
@@ -1559,6 +1631,14 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection=True
     def do_GET(self):
         if self.headers.get('Host')!=HOST: return self.send_error(403)
+        if self.path=='/launcher/health':
+            if switching_version():
+                from launcher.worker import check_db
+                check_db(DATA/'qa.db')
+                for asset in WEB_ASSETS:
+                    if not (WEB/asset[1:]).is_file(): return self.send_error(503)
+            return self.send(f"{os.environ.get('QA_TRIAL_ID','')}:{__version__}".encode(),'text/plain')
+        if switching_version() or self.updating: return self.send_error(503)
         if self.path=='/launcher/status': return self.send(INSTANCE.encode(),'text/plain')
         if self.path in ('/','/demo'): return self.send((WEB/('index.html' if self.path=='/' else 'demo.html')).read_bytes(),'text/html;charset=utf-8')
         if self.path in WEB_ASSETS:
@@ -1572,7 +1652,7 @@ class Handler(BaseHTTPRequestHandler):
             if filename=='variables-sample.xlsx':
                 records=[dict(name='ma_phan_anh',value='PA001',note='Mã để tìm kiếm',sensitive=False)]
             else:
-                if not get('env',env) or not any(p['id']==pid for p in projects()): return self.send_error(404)
+                if get('env',env).get('project')!=pid or not any(p['id']==pid for p in projects()): return self.send_error(404)
                 records=variable_map(pid,env).values()
             return self.send(qa_variables.export_excel(records),'application/octet-stream',filename)
         if filename in ('cases.xlsx','runs.xlsx'):
@@ -1592,12 +1672,25 @@ class Handler(BaseHTTPRequestHandler):
             title=re.sub(r'\.(pdf|docx?)$','',doc['name'],flags=re.I)
             download=re.sub(r'[\\/:*?"<>|\x00-\x1f]','_',title)+Path(file).suffix
             return self.send((DATA/file).read_bytes(),'application/octet-stream',download)
-        if name in [v['file'] for v in rows('sources')]: return self.send((DATA/name).read_bytes(),'application/octet-stream',name)
-        if re.fullmatch(r'[0-9a-f]{32}\.png',name) and name in shot_files(run_summaries()) and (DATA/name).is_file():
-            return self.send((DATA/name).read_bytes(),'image/png')
+        if filename=='source':
+            params=parse_qs(query)
+            pid=params.get('project',[''])[0]
+            item=get('sources',params.get('id',[''])[0])
+            file=item.get('file','')
+            if (not item or owner(item)!=pid or not any(p['id']==pid for p in projects())
+                    or not re.fullmatch(r'[a-f0-9]{32}\.xlsx',file) or (DATA/file).is_symlink()
+                    or not (DATA/file).is_file()): return self.send_error(404)
+            return self.send((DATA/file).read_bytes(),'application/octet-stream',file)
+        if re.fullmatch(r'[0-9a-f]{32}\.png',filename):
+            pid=parse_qs(query).get('project',[''])[0]
+            path=DATA/filename
+            if (any(p['id']==pid for p in projects()) and path.is_file() and not path.is_symlink()
+                    and filename in shot_files(r for r in run_summaries() if owner(r)==pid)):
+                return self.send(path.read_bytes(),'image/png')
         self.send_error(404)
     def do_POST(self):
         if self.headers.get('Origin')!=URL or self.headers.get('Host')!=HOST: return self.send_error(403)
+        if switching_version() or self.updating: return self.send_error(503)
         if self.path=='/launcher/open':
             return self.send(b'',status=200 if self.tabs.reserve() else 204)
         tab=re.fullmatch(r'/launcher/(tab|leave)/([a-f0-9-]{36})',self.path)
@@ -1618,6 +1711,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size=int(self.headers['Content-Length'])
+            if self.path.startswith('/update/'):
+                try:
+                    return self.update_request(size)
+                except (ValueError,zipfile.BadZipFile,requests.RequestException,OSError,KeyError,RuntimeError) as err:
+                    msg=str(err) if isinstance(err,ValueError) else 'Không thể tải hoặc xác minh bản cập nhật. Bản đang dùng vẫn được giữ nguyên.'
+                    return self.send(dump(dict(error=msg)).encode(),status=400)
             if self.path in ('/backup/export','/backup/preview','/backup/restore'):
                 if not 0<=size<=qa_backup.LIMIT: raise ValueError('Tệp vượt 256 MB.')
                 res=backup_request(self.path.split('/')[-1],self.rfile.read(size),self.headers.get('X-Preview',''))
@@ -1639,8 +1738,18 @@ if __name__=='__main__':
     class StudioServer(ThreadingHTTPServer):
         allow_reuse_address=False
 
+    if (updates.WORK/'pending.json').exists() and not trial:
+        sys.exit('Hãy mở QA Studio.bat để khôi phục phiên cập nhật.')
     host,port=HOST.split(':')
     server=StudioServer((host,int(port)),Handler)
+    if trial:
+        # If the updater itself crashes, leave the journal for BAT recovery.
+        def trial_timeout():
+            time.sleep(75)
+            if switching_version():
+                os._exit(1)
+        threading.Thread(target=trial_timeout,daemon=True).start()
+    environments.upgrade(DATA)
     if not rows('env') and not rows('cases') and not rows('projects'):
         demo=put('env',dict(name='Thử nghiệm nội bộ',url=URL+'/demo'))
         put('cases',dict(envId=demo['id'],name='Tạo đơn hàng mẫu',steps=[['Nhập','label=Khách hàng','Minh Anh'],['Bấm','Tạo đơn',''],['Thấy','Đã tạo đơn cho Minh Anh','']]))

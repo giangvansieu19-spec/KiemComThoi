@@ -12,10 +12,11 @@ from pathlib import Path
 from .evidence import SHOT_FIELDS
 from .steps import fixed_refs, validate_notes
 from . import variables as qa_variables
+from . import environments
 
 LIMIT = 256 * 1024 * 1024
 KINDS = {'projects','env','accounts','cases','sources','docs','runs','bugs','settings','audit','suites','variables'}
-PROJECT_KINDS = ('cases','runs','bugs','suites','docs','variables')
+PROJECT_KINDS = ('cases','runs','bugs','suites','docs','variables',*environments.KINDS)
 DOCUMENT_FILE = re.compile(r'[0-9a-f]{32}\.(?:docx?|pdf)')
 KEY = re.compile('[0-9a-f]{32}|default')
 MANIFEST = 'qa-studio.json'
@@ -83,6 +84,7 @@ def validate_records(records, check_steps, check_url, check_sso, check_document_
             require(all(isinstance(v[k],str) for k in ('user','role','rights')))
         elif kind=='env':
             check_url(v['url'])
+            if 'legacyEnv' in v: require(KEY.fullmatch(v['legacyEnv']))
             if v.get('sso'): check_sso(v['sso'])
         elif kind=='variables':
             qa_variables.check_name(v['name'])
@@ -106,7 +108,7 @@ def validate_records(records, check_steps, check_url, check_sso, check_document_
                 require(not refs.intersection(attachments),'Tệp cố định phải thuộc một kịch bản.')
                 refs.update(attachments)
             if kind=='runs':
-                require(v['status'] in ('Đạt','Lỗi') and isinstance(v['date'],str))
+                require(v['status'] in ('Đạt','Lỗi','Đã dừng','Bỏ qua') and isinstance(v['date'],str))
                 require(type(v['seconds']) in (int,float) and isinstance(v['error'],str))
                 for metric in v.get('metrics',[]):
                     require(isinstance(metric,dict))
@@ -133,6 +135,8 @@ def validate_records(records, check_steps, check_url, check_sso, check_document_
         key for key,k,_ in records if k=='projects' and key not in archived)
     for _,kind,v in records:
         if kind=='docs': v.setdefault('project',legacy_project)
+        if kind in environments.KINDS and v.get('project') is None:
+            continue
         if kind in PROJECT_KINDS:
             require(v.get('project','default') in projects)
     return refs
@@ -238,6 +242,7 @@ class Transfer:
                             if v.get(field): v[field]=mapping[v[field]]
                     if kind=='accounts': v['secret']=''
                     con.execute('INSERT INTO items(id,k,v) VALUES(?,?,?)',(key,kind,encode(v).decode()))
+                environments.migrate(con)
                 if before_commit:
                     before_commit()
         except Exception:

@@ -25,6 +25,7 @@ class VariableTests(unittest.TestCase):
         self.env=app.put('env',dict(name='Stage',url='https://stage.example'))
         self.other=app.put('env',dict(name='Other',url='https://other.example'))
         self.project=app.put('projects',dict(name='Project B'))['id']
+        self.project_env=app.put('env',dict(name='Stage',project=self.project,url='https://stage-b.example'))['id']
         self.browser=Mock()
         self.page=self.browser.new_context.return_value.new_page.return_value
         self.page.url=self.env['url']
@@ -69,7 +70,7 @@ class VariableTests(unittest.TestCase):
 
     def test_capture_persist_update_edit_and_reuse(self):
         self.save(env=self.other['id'],value='Other env')
-        self.save(project=self.project,value='Other project')
+        self.save(project=self.project,env=self.project_env,value='Other project')
         step=['Lưu biến','css=#code','ma_pa','8','Dữ liệu kiểm thử']
         producer=self.case(step)
         consumer=self.case(['Nhập','css=#q','{{ma_pa}}'])
@@ -178,8 +179,8 @@ class VariableTests(unittest.TestCase):
         self.save()
         record=app.rows('variables')[0]
         self.save(env=self.other['id'],value='PA002')
-        self.save(project=self.project,value='PA003')
-        with self.assertRaises(ValueError): self.save(id=record['id'],project=self.project)
+        self.save(project=self.project,env=self.project_env,value='PA003')
+        with self.assertRaises(ValueError): self.save(id=record['id'],project=self.project,env=self.project_env)
         with self.assertRaises(ValueError): self.save(id=record['id'],env=self.other['id'])
         case=self.case(['Nhập','css=#q','{{ma_pa}}'],['Nhập','css=#q','Mã {{ma_pa}}'])
         self.assertEqual(self.run_cases(case)['status'],'Đạt')
@@ -222,13 +223,13 @@ class VariableTests(unittest.TestCase):
     def test_dynamic_locator_scope_excel_and_usage(self):
         self.save(name='order_id',value='A-1')
         record=app.rows('variables')[0]
-        self.save(name='order_id',value='B-1',project=self.project)
+        self.save(name='order_id',value='B-1',project=self.project,env=self.project_env)
         self.save(name='order_id',value='A-2',env=self.other['id'])
         query='role=link|{{order_id}}'
         case=self.case(['Bấm',query,''])
         self.assertEqual(self.run_cases(case)['status'],'Đạt')
         self.page.get_by_role.assert_called_with('link',name='A-1',exact=True)
-        self.assertEqual(app.preview_variables(query,self.project,self.env['id']),{'order_id':'B-1'})
+        self.assertEqual(app.preview_variables(query,self.project,self.project_env),{'order_id':'B-1'})
         self.assertEqual(app.preview_variables(query,'default',self.other['id']),{'order_id':'A-2'})
         self.save(id=record['id'],name='order_id',value='A-3')
         self.assertTrue(app.run_summaries()[0]['changed'])

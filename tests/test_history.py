@@ -690,11 +690,17 @@ class HistoryTest(unittest.TestCase):
                     dict(op='run',ids=['sample']),dict(op='clearRuns',ids=[run['id']])]:
             with self.assertRaises(ValueError):
                 app.api(dict(**req,project=pid))
-        app.api(dict(op='moveCase',id='sample',destination=pid))
+        target=app.api(dict(op='save',kind='env',project=pid,name='Demo',url='https://demo.example.org'))['id']
+        with self.assertRaises(ValueError):
+            app.api(dict(op='moveCase',id='sample',destination=pid,env='demo'))
+        app.api(dict(op='moveCase',id='sample',destination=pid,env=target))
+        self.assertEqual(state()['cases'][0]['envId'],target)
         for kind in ('cases','runs','bugs'):
             self.assertEqual(len(state()[kind]),1)
             self.assertEqual(app.api(dict(op='state'))[kind],[])
-        app.api(dict(op='save',kind='cases',env='demo',project=pid,name='New',steps=[['Thấy','Home','']]))
+        with self.assertRaises(ValueError):
+            app.api(dict(op='save',kind='cases',env='demo',project=pid,name='New',steps=[['Thấy','Home','']]))
+        app.api(dict(op='save',kind='cases',env=target,project=pid,name='New',steps=[['Thấy','Home','']]))
         self.assertEqual(len(state()['cases']),2)
 
     def test_environments(self):

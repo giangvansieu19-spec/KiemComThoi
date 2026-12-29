@@ -6,10 +6,21 @@ set "PYTHONHOME="
 set "PYTHONPATH="
 set "PYTHONDONTWRITEBYTECODE=1"
 set "PY=.venv\Scripts\python.exe"
+if exist ".updates\active" goto recover
+if exist ".updates\pending.json" goto recover
+goto ready
+:recover
+"%PY%" -I -B ".updates\worker.py" recover
+if errorlevel 1 (
+    echo Đang cập nhật hoặc cần khôi phục. Hãy thử mở lại sau.
+    goto error
+)
+:ready
+if exist ".updates\python.txt" set /p PY=<".updates\python.txt"
 for %%F in (
-    app.py requirements.txt
+    app.py requirements.txt web\updates.js launcher\worker.py launcher\updates.py launcher\release.pub
     launcher\__init__.py launcher\launcher.py launcher\desktop.ps1
-    core\__init__.py core\backup.py core\evidence.py core\projects.py core\reports.py
+    core\__init__.py core\backup.py core\environments.py core\evidence.py core\projects.py core\reports.py
     core\steps.py core\telegram.py core\variables.py core\wait.py
     web\index.html web\studio.css web\studio.js web\telegram.js web\demo.html
     web\qa-studio.ico web\qa-studio.svg web\inter-latin-600.woff2 web\Inter-LICENSE.txt

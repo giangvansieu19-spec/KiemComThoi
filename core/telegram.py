@@ -84,6 +84,7 @@ def public(folder, pid):
                     status='Không đọc được cấu hình Telegram. Kiểm tra tệp hoặc đặt lại kết nối.')
     return dict({k:config.get(k, v) for k, v in DEFAULTS.items()},
                 allProjects=config.get('allProjects',False), projectIds=config.get('projectIds',[pid]),
+                scopedEnvs=config.get('scopedEnvs',False),
                 multipleLegacy=not path(folder,SHARED).exists() and len(legacy_ids(folder))>1,
                 saved=bool(config.get('secret')), status=delivery.get(pid, ''))
 
@@ -207,7 +208,9 @@ def configure(folder, pid, data, environments, secret, projects=None):
     if not all_projects and (not isinstance(ids,list) or not ids or
             any(not isinstance(i,str) or i not in (projects or {pid}) for i in ids)):
         raise ValueError('Hãy chọn ít nhất một dự án hợp lệ.')
-    config.update(chat=chat, mode=mode, envs=envs, allProjects=all_projects, projectIds=list(dict.fromkeys(ids)))
+    if not all_projects and any(environments[key] not in ids for key in envs):
+        raise ValueError('Môi trường Telegram không thuộc dự án đã chọn.')
+    config.update(chat=chat, mode=mode, envs=envs, scopedEnvs=True, allProjects=all_projects, projectIds=list(dict.fromkeys(ids)))
     if supplied:
         config['secret'] = secret(supplied)
     elif old.get('secret'):
@@ -329,9 +332,19 @@ def deliver(folder, pid, config, report, secret):
         return
 
 
-def schedule(folder, pid, env, report, secret):
+def expand_legacy_envs(config,envs):
+    if config.pop('scopedEnvs',False) or not config.get('envs'):
+        return
+    chosen=set(config['envs'])
+    config['envs']=[e['id'] for e in envs if applies(config,e.get('project')) and
+                    (e['id'] in chosen or e.get('legacyEnv') in chosen)] or config['envs']
+
+
+def schedule(folder, pid, env, report, secret, legacy=None):
     config=load(folder,pid)
-    if not config.get('enabled') or not applies(config,pid) or (config['envs'] and env not in config['envs']):
+    if not config.get('enabled') or not applies(config,pid):
+        return
+    if config['envs'] and env not in config['envs'] and (config.get('scopedEnvs') or legacy not in config['envs']):
         return
     if config['mode']=='flow' and (not report['flows'] or report['stopped'] or report['failed']):
         return
