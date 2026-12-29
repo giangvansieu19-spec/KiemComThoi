@@ -3,7 +3,7 @@ import re
 import time
 from urllib.parse import urlsplit
 from playwright.sync_api import Error
-from qa_steps import origin
+from .steps import origin
 
 
 class NavigationLog:

@@ -5,7 +5,7 @@ import uuid
 from contextlib import closing
 
 import openpyxl
-import qa_steps
+from . import steps as qa_steps
 
 
 HEADERS = ('Tên biến', 'Giá trị', 'Ghi chú')

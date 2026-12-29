@@ -1,0 +1,12 @@
+{
+    "files.exclude": {
+        "**/__pycache__": true,
+        ".venv": true,
+        ".vscode": true,
+        ".gitignore": true,
+        ".gitattributes": true,
+        "backups": true,
+        "dist": true,
+        "QA Studio.lnk": true
+    }
+}

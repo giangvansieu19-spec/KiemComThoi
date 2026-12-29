@@ -7,17 +7,23 @@ def test_dialogs():
     html=(Path(__file__).parents[1]/'web'/'index.html').read_text(encoding='utf8')
     state=dict(project='default',projects=[dict(id='default',name='Hệ thống 1022')],
                job=dict(busy=False,steps=[],message=''),timeouts=dict(load=30,element=10,url=30),
-               env=[],archived=[],accounts=[],bugs=[],cases=[],docs=[],sources=[],runs=[],suites=[])
+               env=[],archived=[],accounts=[],bugs=[],cases=[],docs=[],sources=[],runs=[],suites=[],policy=dict(auto=False))
     saved=[]
     selection={}
     def respond(route):
-        if route.request.url=='http://localhost/locator-risk.js':
-            return route.fulfill(content_type='text/javascript',path=Path(__file__).parents[1]/'web'/'locator-risk.js')
+        asset=route.request.url.removeprefix('http://localhost/')
+        if asset in ('locator-risk.js','studio.js','telegram.js','studio.css'):
+            mime='text/css' if asset.endswith('.css') else 'text/javascript'
+            return route.fulfill(content_type=mime+'; charset=utf-8',path=Path(__file__).parents[1]/'web'/asset)
+        if asset.startswith('launcher/'):
+            return route.fulfill(json=dict(focus=False))
         if route.request.url=='http://localhost/':
             return route.fulfill(content_type='text/html; charset=utf-8',body=html)
         if route.request.url=='http://localhost/api':
             data=route.request.post_data_json
             if data['op']=='state': return route.fulfill(json=state)
+            if data['op']=='telegramChats': return route.fulfill(json=dict(chats=[dict(id='-123',name='QA')]))
+            if data['op']=='testTelegram': return route.fulfill(json={})
             if data['op'] in ('pick','check'):
                 selection.clear()
                 if data['action']=='Lưu biến':
@@ -45,6 +51,47 @@ def test_dialogs():
         errors=[]
         page.on('pageerror',lambda err:errors.append(str(err)))
         page.goto('http://localhost/')
+        page.wait_for_function('!!S')
+        page.evaluate("S.env=[{id:'demo',name:'Demo'},{id:'prod',name:'Prod'}];go('settings')")
+        page.get_by_role('button',name='Telegram',exact=True).click()
+        page.evaluate("S.projects.push({id:'second',name:'Dự án thứ hai'})")
+        page.get_by_text('Thiết lập Telegram',exact=True).click()
+        tg=page.locator('.tg-form')
+        for width in (375,1200):
+            page.set_viewport_size(dict(width=width,height=720))
+            assert tg.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert not tg.locator('input[name=photo]').is_checked()
+        assert not tg.locator('input[name=excel]').is_checked()
+        tg.locator('[name=botToken]').fill('fake')
+        tg.get_by_text('Tìm Chat ID',exact=True).click()
+        tg.locator('#tgChats').select_option('-123')
+        tg.get_by_text('Gửi thử',exact=True).click()
+        tg.get_by_text('Đã gửi tin thử.',exact=False).wait_for()
+        for master,list_id in [('tgAllProjects','tgProjects'),('tgAll','tgEnvs')]:
+            box=tg.locator('#'+master)
+            items=tg.locator('#'+list_id)
+            arrow=tg.locator(f'button[aria-controls="{list_id}"]')
+            hidden=items.is_hidden()
+            box.check()
+            assert items.is_hidden()==hidden
+            if not hidden: arrow.click()
+            arrow.click()
+            assert box.is_checked() and items.is_visible()
+            assert items.locator('input:checked').count()==2
+            items.locator('input').last.uncheck()
+            assert not box.is_checked()
+            arrow.click()
+            assert items.is_hidden() and arrow.get_attribute('aria-expanded')=='false'
+            assert items.locator('input:checked').count()==1
+        tg.locator('button[aria-controls=tgProjects]').click()
+        tg.locator('[name=projectIds][value=second]').check()
+        tg.locator('[name=enabled]').check()
+        page.get_by_role('button',name='Lưu cấu hình',exact=True).click()
+        page.locator('#modal').wait_for(state='hidden')
+        assert saved[-1]['chat']=='-123' and saved[-1]['envs']==['demo']
+        assert saved[-1]['projectIds']==['default','second'] and not saved[-1]['allProjects']
+        assert saved[-1]['enabled'] and not saved[-1]['photo']
+        page.reload()
         page.wait_for_function('!!S')
         page.evaluate("""() => {
             S.cases=['Tạo phản ánh','Login 1022'].map((name,i)=>({name,id:String(i),steps:[]}))

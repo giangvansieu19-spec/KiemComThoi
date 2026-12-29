@@ -1,1 +1,1 @@
-Start.bat -text whitespace=cr-at-eol
+"QA Studio.bat" text eol=crlf

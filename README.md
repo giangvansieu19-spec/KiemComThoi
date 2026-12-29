@@ -1,8 +1,14 @@
 # QA Studio trên Windows
 
-Cài Python 3.11 trở lên và Google Chrome trên Windows. Tải đầy đủ dự án, giải nén vào thư mục có quyền ghi rồi nhấp đúp `Start.bat`. Lần đầu cần Internet để cài thư viện. Tệp khởi động tự tạo `.venv`, kiểm tra `requirements.txt` và chỉ chạy cài đặt khi cần. Không cần sao chép `.venv` từ máy khác hay kích hoạt môi trường thủ công.
+**Trước khi cập nhật từ bản từng lưu database trên Git**, hãy sao lưu trong Cài đặt chung và giữ một bản sao thư mục `data` ngoài thư mục dự án khi ứng dụng đã dừng. Git có thể xóa tệp được theo dõi trước đó khi nhận thay đổi. Bản mới lưu `data/qa.db` cục bộ và bỏ qua thư mục `data` khi thêm mã nguồn vào Git.
 
-Giữ cửa sổ lệnh mở trong lúc làm việc. Nếu trình duyệt không tự mở, vào http://127.0.0.1:8765. Nhấn Ctrl+C để dừng. Nếu môi trường Python bị lỗi sau khi đổi máy hoặc nâng cấp Python, đổi tên `.venv` thành `.venv-old` rồi mở lại `Start.bat`. Giữ nguyên thư mục `data`.
+Khi mở lại shortcut, ứng dụng kiểm tra tab đang hoạt động. Nếu trình duyệt vừa gặp sự cố, có thể cần đợi tối đa 75 giây hoặc mở địa chỉ localhost trực tiếp. Khi thoát, các tab cùng trình duyệt được thông báo. Hãy lưu thay đổi ở mọi tab trước khi thoát. Nếu còn báo cáo Telegram trong hàng đợi, hãy đợi gửi xong rồi bấm Thoát lại.
+
+Cài Python 3.11 trở lên và Google Chrome trên Windows. Tải đầy đủ dự án, giải nén vào thư mục có quyền ghi rồi nhấp đúp `QA Studio.bat`. Lần đầu cần Internet để cài thư viện. Tệp khởi động tự tạo `.venv`, kiểm tra `requirements.txt` và chỉ chạy cài đặt khi cần. Không cần sao chép `.venv` từ máy khác hay kích hoạt môi trường thủ công.
+
+Lần đầu chạy, ứng dụng tạo lối tắt **QA Studio** có logo trên Desktop và ngay cạnh `QA Studio.bat`. Cửa sổ lệnh tự đóng sau khi máy chủ sẵn sàng. Mở lại lối tắt sẽ dùng máy chủ đang chạy. Nếu trình duyệt không tự mở, vào http://127.0.0.1:8765.
+
+Đóng tab vẫn giữ máy chủ chạy. Để dừng máy chủ cho tất cả các tab, lưu thay đổi, kết thúc các phiên kiểm thử và chọn **Thoát ứng dụng → Thoát** ở cuối menu. Bạn cũng có thể chạy `& ".\QA Studio.bat" stop` trong PowerShell tại thư mục dự án. Nếu đang chạy bản cũ, nhấn Ctrl+C trong cửa sổ cũ trước khi mở bản mới. Nếu môi trường Python bị lỗi sau khi đổi máy hoặc nâng cấp Python, đổi tên `.venv` thành `.venv-old` rồi mở lại `QA Studio.bat`. Giữ nguyên thư mục `data`.
 
 ## Chuyển dữ liệu sang máy khác
 
@@ -115,7 +121,10 @@ Trong Cài đặt chung → Lưu lịch sử → Thời gian lưu, tự động 
 
 ## Cấu trúc thư mục
 
-- `Start.bat`, `app.py`, `qa_backup.py` và `requirements.txt` dùng để khởi động và vận hành ứng dụng.
+- `QA Studio.bat` gọi `launcher/desktop.ps1` và `launcher/launcher.py` để quản lý khởi động, shortcut và phiên trình duyệt.
+- `app.py` điều phối ứng dụng. Thư mục `core/` chứa các mô-đun quản lý dự án, kiểm thử, báo cáo, sao lưu và thông báo Telegram.
+- `.vscode/settings.json` ẩn các tệp kỹ thuật, môi trường Python, bản dựng và bản sao lưu trong Explorer của VS Code. Có thể chỉnh mục `files.exclude` trong cài đặt Workspace để hiện lại.
+- `web/studio.css`, `web/studio.js` và `web/telegram.js` chứa giao diện chung, đồng bộ tab và cài đặt Telegram.
 - `web/` chứa giao diện, trang mẫu và mã JavaScript phục vụ chọn đối tượng và ghi thao tác. Luôn giữ nguyên thư mục này khi chuyển máy.
 - `tests/` chứa các bài kiểm thử của công cụ. Kịch bản của Tester nằm trong cơ sở dữ liệu tại `data/`.
 - `backups/` chứa các bản sao mã nguồn cũ. Các bản này chỉ lưu một số tệp theo cấu trúc trước đây.

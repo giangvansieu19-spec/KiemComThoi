@@ -9,9 +9,9 @@ import uuid
 import zipfile
 from collections import Counter
 from pathlib import Path
-from qa_evidence import SHOT_FIELDS
-from qa_steps import fixed_refs, validate_notes
-import qa_variables
+from .evidence import SHOT_FIELDS
+from .steps import fixed_refs, validate_notes
+from . import variables as qa_variables
 
 LIMIT = 256 * 1024 * 1024
 KINDS = {'projects','env','accounts','cases','sources','docs','runs','bugs','settings','audit','suites','variables'}
@@ -203,7 +203,7 @@ class Transfer:
         self.pending=(token,digest(raw),time.monotonic()+600)
         return dict(**info,token=token)
 
-    def restore(self,raw,token,con,folder,checks):
+    def restore(self,raw,token,con,folder,checks,before_commit=None):
         require(self.pending and self.pending[:2]==(token,digest(raw))
                 and self.pending[2]>=time.monotonic(),'Hãy kiểm tra lại tệp trước khi khôi phục.')
         self.pending=None
@@ -238,6 +238,8 @@ class Transfer:
                             if v.get(field): v[field]=mapping[v[field]]
                     if kind=='accounts': v['secret']=''
                     con.execute('INSERT INTO items(id,k,v) VALUES(?,?,?)',(key,kind,encode(v).decode()))
+                if before_commit:
+                    before_commit()
         except Exception:
             for path in created:
                 path.unlink(missing_ok=True)

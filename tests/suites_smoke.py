@@ -21,7 +21,8 @@ def main():
              for name in ('First','Second')]
         Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch(channel='chrome',headless=True)
-        page=browser.new_page(viewport=dict(width=1280,height=840))
+        context=browser.new_context(viewport=dict(width=1280,height=840))
+        page=context.new_page()
         page.set_default_timeout(5000)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
@@ -29,8 +30,13 @@ def main():
         try:
             page.goto(app.URL)
             page.wait_for_function('!!S')
+            page.evaluate('document.fonts.ready')
+            assert page.evaluate("""() => [...document.fonts].some(f=>f.family==='Inter' && f.status==='loaded')
+                && document.querySelector('.brand img').naturalWidth>0
+                && document.querySelector('link[rel=icon]').href===document.querySelector('.brand img').src""")
             for width in (390, 1024, 1366):
                 page.set_viewport_size(dict(width=width,height=840))
+                assert page.locator('.brand').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
                 for section in page.evaluate('Object.keys(pages)'):
                     page.evaluate('section=>go(section)',section)
                     assert page.locator('#heading').inner_text().strip(),section
@@ -152,14 +158,38 @@ def main():
             app.put('cases',producer)
             page.get_by_label('Chạy Create',exact=True).click()
             page.wait_for_function("S.job.busy && S.job.step===1",timeout=15000)
+            exit_button=page.get_by_role('button',name='Thoát ứng dụng')
+            exit_button.click()
+            assert page.locator('#popupTitle').inner_text()=='Chưa thể thoát'
+            page.keyboard.press('Escape')
             page.locator('#halt').click()
             page.wait_for_function('S.runs.length===9&&!S.job.busy',timeout=10000)
             assert page.locator('.flowResult').all_text_contents()[-2:]==['STOPPED','SKIPPED']
             assert app.rows('runs')[0]['metrics'][1]['status']=='Chưa chạy'
             sheet=openpyxl.load_workbook(io.BytesIO(app.excel('runs'))).active
             assert [sheet['E2'].value,sheet['E3'].value]==['STOPPED','SKIPPED']
+            exit_button.click()
+            page.locator('#modal .cancel').click()
+            assert page.locator('#modal').is_hidden()
             page.set_viewport_size(dict(width=390,height=800))
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            page.locator('.menu-toggle').click()
+            exit_button.click()
+            app.job.update(busy=True,mode='record')
+            page.locator('#modal [type=submit]').click()
+            page.locator('.popup-error').filter(has_text='ghi thao tác').wait_for()
+            app.job.update(busy=False)
+            app.qa_telegram._pending.add('test')
+            page.locator('#modal [type=submit]').click()
+            page.locator('.popup-error').filter(has_text='Telegram').wait_for()
+            app.qa_telegram._pending.remove('test')
+            other=page.context.new_page()
+            other.goto(app.URL)
+            other.wait_for_function('!!S')
+            page.locator('#modal [type=submit]').click()
+            page.locator('#closedStudio').wait_for()
+            other.locator('#closedStudio').wait_for(timeout=3000)
+            assert page.locator('main').is_hidden()
             assert not errors,errors
             print('Suite checks OK')
         finally:

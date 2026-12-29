@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 import openpyxl
 import app
-import qa_variables
+from core import variables as qa_variables
 
 
 class VariableTests(unittest.TestCase):

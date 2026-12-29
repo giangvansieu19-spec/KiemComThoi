@@ -35,6 +35,27 @@ class BackupTests(unittest.TestCase):
     def restore(self):
         return app.backup_request('restore',self.raw,self.info['token'])
 
+    def test_telegram_error_rolls_back_restore(self):
+        with patch.object(app.qa_telegram,'disable_all',side_effect=PermissionError):
+            with self.assertRaisesRegex(ValueError,'Telegram'): self.restore()
+        self.assertEqual(app.get('projects',self.extra['id']),self.extra)
+        self.assertEqual(self.file.read_bytes(),b'document')
+
+    def test_telegram_error_rolls_back_delete(self):
+        pid=self.extra['id']
+        preview=app.change_project(dict(op='projectPreview'),pid)
+        request=dict(op='deleteProject',confirm=self.extra['name'],revision=preview['revision'])
+        with patch.object(app.qa_telegram,'remove_project',side_effect=PermissionError):
+            with self.assertRaisesRegex(ValueError,'Telegram'): app.change_project(request,pid)
+        self.assertEqual(app.get('projects',pid),self.extra)
+        self.assertFalse(app.rows('audit'))
+
+    def test_project_backup_keeps_attachments(self):
+        target=app.DATA/'project.zip'
+        app.qa_projects.archive(app.DATA,target,self.extra,{},[self.file.name])
+        with zipfile.ZipFile(target) as archive:
+            self.assertEqual(archive.read('documents/'+self.file.name),b'document')
+
     def test_legacy_suite_order_after_restore(self):
         env=app.rows('env')[0]['id']
         key=app.put('cases',dict(name='Demo',envId=env,steps=[['Thấy','OK','']]))['id']

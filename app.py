@@ -1,25 +1,23 @@
-import base64, ctypes as c, io, json, os, sqlite3, threading, time, uuid, webbrowser
+import base64, ctypes as c, io, json, os, sqlite3, threading, time, uuid, webbrowser, sys
+from launcher.launcher import HOST, URL, INSTANCE, BrowserTabs
 from pathlib import Path
-import re, zipfile, hashlib, queue
+import re, zipfile, queue
 from urllib.parse import urljoin, urlsplit, parse_qs, quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 import openpyxl, requests
-import qa_backup
-import qa_steps as steps_api
-import qa_variables
-import qa_wait
-from qa_evidence import PreviousControl, capture, shot_files
-from qa_steps import origin
-from qa_backup import PROJECT_KINDS, DOCUMENT_FILE
+from core import backup as qa_backup, projects as qa_projects, steps as steps_api
+from core import telegram as qa_telegram, variables as qa_variables, wait as qa_wait
+from core.backup import PROJECT_KINDS, DOCUMENT_FILE
+from core.evidence import PreviousControl, capture, shot_files
+from core.reports import workbook, result_label
+from core.steps import origin
 from playwright.sync_api import Locator, sync_playwright
 
 ROOT=Path(__file__).resolve().parent
 WEB=ROOT/'web'
 DATA=ROOT/'data'
 DATA.mkdir(exist_ok=True)
-HOST='127.0.0.1:8765'
-URL='http://'+HOST
 lock=threading.RLock()
 job={'busy':False,'steps':[],'message':''}
 stop=threading.Event()
@@ -809,6 +807,8 @@ def run_batch(browser,data,config,offset=0,outcomes=None,variables=None,skip_rea
             if flow and variables.imported: meta['received']=sorted(variables.imported)
             result=run_case(browser,case,config,playback,page,meta,variables,files,skip_reason)
             results.append(result)
+            if '_reportRows' in data:
+                data['_reportRows'].append(result)
             job['completed']=offset+number
             if flow and result['status']=='Lỗi' and flow['stopOnError']: break
     finally:
@@ -869,6 +869,9 @@ def run_suites(browser,data,config):
             (' · Bỏ qua '+', '.join(skipped) if skipped else ''))
 
 def worker(data):
+    started=time.monotonic()
+    failed=False
+    data['_reportRows']=[]
     try:
         env=get('env',data['env'])
         if not env: raise ValueError('Hãy chọn môi trường')
@@ -895,50 +898,30 @@ def worker(data):
                 summary=run_batch(browser,data,config)
             browser.close()
         job['message']=summary or ('Đã dừng' if stop.is_set() else 'Hoàn tất')
-    except Exception as e: job['message']=str(e)[:500]
-    finally: job['busy']=False
-
-RESULT_LABELS={'Đạt':'PASS','Lỗi':'FAIL','Chưa chạy':'NOT RUN','Đang chạy':'RUNNING','Đã dừng':'STOPPED','Bỏ qua':'SKIPPED'}
-
-def result_label(value):
-    parts=(value or '').split(' · ')
-    for i,part in enumerate(parts):
-        for status,label in RESULT_LABELS.items():
-            if part==status or part.startswith(status+' '):
-                parts[i]=label+part[len(status):]
-                break
-    return ' · '.join(parts)
+    except Exception as e:
+        failed=True
+        job['message']=str(e)[:500]
+    finally:
+        if data['op']=='run':
+            pid=data.get('project',DEFAULT)
+            try:
+                flows=data.get('suiteQueue') or ([data['flow']] if data.get('flow') else [])
+                report=dict(project=qa_telegram.title(next(p['name'] for p in projects() if p['id']==pid)),
+                            env=qa_telegram.title(env['name']),flows=[qa_telegram.title(f['name']) for f in flows],
+                            rows=[qa_telegram.entry(r) for r in data['_reportRows']],
+                            total=len(data['ids']),failed=failed,stopped=stop.is_set(),
+                            date=time.strftime('%d/%m/%Y %H:%M:%S'),seconds=time.monotonic()-started)
+                qa_telegram.schedule(DATA,pid,env['id'],report,secret)
+            except Exception:
+                qa_telegram.delivery[pid]='Không chuẩn bị được báo cáo Telegram.'
+        job['busy']=False
 
 def excel(kind, records=None):
-    b=openpyxl.Workbook()
-    w=b.active
-    if kind=='runs':
-        w.append(['Ngày','Kịch bản','Môi trường','Tài khoản','Kết quả','Giây','Chi tiết','Ảnh','Luồng','Thứ tự','Kết quả luồng','Mã lần chạy','Nhóm lỗi','Bước lỗi','Mong đợi','Thực tế'])
-        for r in (rows(kind) if records is None else records):
-            n=r.get('failedStep') or 0
-            metrics=r.get('metrics',[])
-            failed=metrics[n-1] if 0<n<=len(metrics) else {}
-            row=dict(r,status=result_label(r.get('status')),flowResult=result_label(r.get('flowResult')),error=r.get('error') or r.get('reason',''))
-            w.append([row.get(k,'') for k in 'date name env account status seconds error shot flowName position flowResult batch failureGroup failedStep'.split()]
-                     +[failed.get('expected',''),failed.get('actual','')])
-    elif kind=='sources':
-        w.append(['Khóa','Giá trị'])
-        w.append(['DH01','Đã thanh toán'])
-    else:
-        w.append(['Kịch bản','Thao tác','Đối tượng','Giá trị','Timeout (giây)','Phạm vi lưu'])
-        for r in (rows('cases') if records is None else records) if kind=='cases' else [dict(name='Tìm kiếm',steps=[['Nhập','hint=Tìm kiếm','Hà Nội'],['Bấm','Tìm',''],['Thấy','Hà Nội','']])]:
-            lines=list(r['steps'])
-            for note in reversed(r.get('notes',[])):
-                lines.insert(note['at'],['Ghi chú',note['text']])
-            for s in lines: w.append([r['name'],*s])
-    for row in w:
-        for cell in row:
-            if isinstance(cell.value,str): cell.data_type='s'
-    for col in 'ABCDEFGHIJKLMNOP': w.column_dimensions[col].width=34
-    w.freeze_panes='A2'
-    out=io.BytesIO()
-    b.save(out)
-    return out.getvalue()
+    if records is None and kind in ('cases','runs'):
+        records=rows(kind)
+    return workbook(kind, records)
+
+
 def ai(d):
     if not os.getenv('OPENAI_API_KEY'): raise ValueError('Chưa cấu hình OPENAI_API_KEY')
     prompt="""Viết kịch bản QA. Trả duy nhất JSON {"steps":[["Bấm","Lưu","",""]]}.
@@ -1041,19 +1024,7 @@ def save_document(d,pid,old):
 def project_data(pid):
     data={k:[r for r in rows(k) if owner(r)==pid] for k in PROJECT_KINDS}
     data['variables']=[qa_variables.public(r) for r in data['variables']]
-    names=shot_files(data['runs'])
-    if any(not re.fullmatch(r'[0-9a-f]{32}\.png',n) or (DATA/n).is_symlink() for n in names):
-        raise ValueError('Tên tệp ảnh không hợp lệ')
-    documents={r['file'] for r in data['docs'] if r.get('file')}
-    if any(not DOCUMENT_FILE.fullmatch(n) or (DATA/n).is_symlink() for n in documents):
-        raise ValueError('Tên tệp tài liệu không hợp lệ.')
-    attachments=set().union(*(steps_api.fixed_refs(c) for c in data['cases']))
-    if any((DATA/n).is_symlink() for n in attachments): raise ValueError('Tệp cố định không hợp lệ.')
-    files=sorted(n for n in names|documents|attachments if (DATA/n).is_file())
-    counts={k:len(v) for k,v in data.items()}
-    counts.update(photos=len(names.intersection(files)),missing=len(names|documents|attachments)-len(files))
-    revision=hashlib.sha256(dump([data,files]).encode()).hexdigest()
-    return data,files,dict(counts=counts,revision=revision)
+    return qa_projects.preview(DATA,data)
 
 def change_project(d,pid):
     action=d['op']
@@ -1077,13 +1048,7 @@ def change_project(d,pid):
     if d.get('backup',True):
         event['backup']='project-'+event['id']+'.zip'
         path=DATA/event['backup']
-        with zipfile.ZipFile(path,'x',zipfile.ZIP_DEFLATED) as z:
-            z.writestr('project.json',dump(dict(project=p,**data)))
-            for name in files:
-                folder='attachments' if name.endswith('.qafile') else 'images' if name.endswith('.png') else 'documents'
-                z.write(DATA/name,folder+'/'+name)
-        with zipfile.ZipFile(path) as z:
-            if z.testzip(): raise ValueError('Sao lưu bị lỗi. Chưa xóa dữ liệu.')
+        qa_projects.archive(DATA,path,p,data,files)
     shared=shot_files(r for r in run_summaries() if owner(r)!=pid)
     shared.update(r.get('file') for r in rows('docs') if owner(r)!=pid)
     with closing(db()) as con,con:
@@ -1093,6 +1058,7 @@ def change_project(d,pid):
         if pid==DEFAULT:
             con.execute("INSERT INTO items VALUES('defaultRemoved','settings','true')")
         con.execute("INSERT INTO items VALUES(?, 'audit', ?)",(event['id'],dump(event)))
+        qa_telegram.prepare_data_change(DATA,pid)
     if job.get('recordProject',DEFAULT)==pid: job['steps']=[]
     failed=0
     for name in set(files)-shared:
@@ -1343,6 +1309,7 @@ def api(d):
     if op=='state':
         state={x:rows(x) for x in 'env accounts cases docs sources bugs suites variables'.split()}
         state['runs']=run_summaries()
+        state['telegram']=qa_telegram.public(DATA,pid)
         for env in state['env']: env['production']=production(env)
         for kind in PROJECT_KINDS:
             state[kind]=[r for r in state[kind] if owner(r)==pid]
@@ -1367,9 +1334,17 @@ def api(d):
         if not d.get('token') or d['token']==job.get('token'): stop.set()
         return {}
     if op=='ai': return ai(d)
+    if op in ('telegramChats','testTelegram'):
+        return qa_telegram.configure(DATA,pid,d,[],secret)
     with lock:
         if job['busy']: raise ValueError('Đang chạy, vui lòng đợi')
         project_id(pid)
+        if op=='saveTelegram':
+            return qa_telegram.configure(DATA,pid,d,{e['id'] for e in rows('env')},secret,
+                                         {p['id'] for p in projects(True)})
+        if op=='forgetTelegram':
+            qa_telegram.forget(DATA,pid)
+            return {}
         if op=='restoreProject': return change_project(d,d['target'])
         if op in ('saveVariable','deleteVariable','importVariables'): return manage_variables(d,pid)
         if op in ('archiveProject','deleteProject','projectPreview'):
@@ -1548,16 +1523,29 @@ def backup_request(action,raw=b'',token=''):
             if action=='export': return qa_backup.build(con,DATA,checks)
             if action=='preview': return transfer.preview(raw,checks)
             if action!='restore': raise ValueError('Thao tác không hợp lệ.')
-            result=transfer.restore(raw,token,con,DATA,checks)
+            result=transfer.restore(raw,token,con,DATA,checks,
+                                    before_commit=lambda: qa_telegram.prepare_data_change(DATA))
             close_editor()
             job.clear()
             job.update(busy=False,steps=[],message='')
             return result
 
+WEB_ASSETS={
+    '/studio.js':'text/javascript;charset=utf-8',
+    '/telegram.js':'text/javascript;charset=utf-8',
+    '/studio.css':'text/css;charset=utf-8',
+    '/locator-risk.js':'text/javascript;charset=utf-8',
+    '/qa-studio.svg':'image/svg+xml',
+    '/inter-latin-600.woff2':'font/woff2',
+}
+
 class Handler(BaseHTTPRequestHandler):
-    def send(self,b,mime='application/json',download=''):
-        self.send_response(200)
+    tabs=BrowserTabs()
+
+    def send(self,b,mime='application/json',download='',status=200):
+        self.send_response(status)
         self.send_header('Content-Type',mime)
+        self.send_header('Content-Length',str(len(b)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('X-Frame-Options','DENY')
@@ -1570,8 +1558,10 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection=True
     def do_GET(self):
         if self.headers.get('Host')!=HOST: return self.send_error(403)
+        if self.path=='/launcher/status': return self.send(INSTANCE.encode(),'text/plain')
         if self.path in ('/','/demo'): return self.send((WEB/('index.html' if self.path=='/' else 'demo.html')).read_bytes(),'text/html;charset=utf-8')
-        if self.path=='/locator-risk.js': return self.send((WEB/'locator-risk.js').read_bytes(),'text/javascript;charset=utf-8')
+        if self.path in WEB_ASSETS:
+            return self.send((WEB/self.path[1:]).read_bytes(),WEB_ASSETS[self.path])
         name=self.path[1:]
         filename,_,query=name.partition('?')
         if filename in ('variables.xlsx','variables-sample.xlsx'):
@@ -1607,6 +1597,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
     def do_POST(self):
         if self.headers.get('Origin')!=URL or self.headers.get('Host')!=HOST: return self.send_error(403)
+        if self.path=='/launcher/open':
+            return self.send(b'',status=200 if self.tabs.reserve() else 204)
+        tab=re.fullmatch(r'/launcher/(tab|leave)/([a-f0-9-]{36})',self.path)
+        if tab:
+            focus=self.tabs.update(tab[2],closed=tab[1]=='leave')
+            return self.send(dump(dict(focus=focus)).encode())
+        if self.path=='/launcher/stop':
+            with lock:
+                if job['busy']:
+                    activity={'record':'ghi thao tác','pick':'chọn phần tử','check':'kiểm tra phần tử'}.get(job.get('mode'),'chạy kiểm thử')
+                    return self.send(dump({'error':f'Đang {activity}. Hãy đợi hoàn tất hoặc bấm Dừng trước khi thoát.'}).encode(),status=409)
+                if editor and not editor.closed:
+                    return self.send(dump({'error':'Hãy vào Kịch bản kiểm thử và bấm Kết thúc phiên trước khi thoát.'}).encode(),status=409)
+                if qa_telegram.pending():
+                    return self.send(dump({'error':'Đang gửi báo cáo Telegram. Hãy đợi gửi xong rồi bấm Thoát lại.'}).encode(),status=409)
+                self.send(b'{}')
+                self.server.shutdown()
+            return
         try:
             size=int(self.headers['Content-Length'])
             if self.path in ('/backup/export','/backup/preview','/backup/restore'):
@@ -1627,10 +1635,15 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e: res={'error':str(e)}
         self.send(dump(res).encode())
 if __name__=='__main__':
+    class StudioServer(ThreadingHTTPServer):
+        allow_reuse_address=False
+
+    host,port=HOST.split(':')
+    server=StudioServer((host,int(port)),Handler)
     if not rows('env') and not rows('cases') and not rows('projects'):
         demo=put('env',dict(name='Thử nghiệm nội bộ',url=URL+'/demo'))
         put('cases',dict(envId=demo['id'],name='Tạo đơn hàng mẫu',steps=[['Nhập','label=Khách hàng','Minh Anh'],['Bấm','Tạo đơn',''],['Thấy','Đã tạo đơn cho Minh Anh','']]))
-    server=ThreadingHTTPServer(('127.0.0.1',8765),Handler)
     threading.Thread(target=cleanup_loop,daemon=True).start()
-    webbrowser.open(URL)
-    server.serve_forever()
+    if '--background' not in sys.argv: webbrowser.open(URL)
+    with server:
+        server.serve_forever()

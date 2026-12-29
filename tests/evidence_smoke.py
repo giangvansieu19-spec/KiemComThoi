@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from qa_evidence import PreviousControl, capture
+from core.evidence import PreviousControl, capture
 
 
 def check():
